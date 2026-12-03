@@ -226,4 +226,15 @@ namespace cpu_ops{
             out[dst] = in[dst_to_src[dst]];
         }    
     }
+
+    void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
+        for (int i = 0; i < size; i++) {
+            float g = grad[i];
+            m[i] = b1 * m[i] + (1.0f - b1) * g;          // adam.cpp:29
+            v[i] = b2 * v[i] + (1.0f - b2) * g * g;      // adam.cpp:30
+            float mHat = m[i] * mCorr;                   // adam.cpp:32
+            float vHat = v[i] * vCorr;                   // adam.cpp:33
+            w[i] -= lr * (mHat / (sqrtf(vHat) + eps));   // adam.cpp:35-37
+        }
+    }
 }

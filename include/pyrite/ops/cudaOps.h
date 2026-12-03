@@ -45,5 +45,6 @@ namespace cuda_ops {
                 int outH, int outW, int N, int n_cols);
     
     void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols);
-
+    
+    void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size);
 }

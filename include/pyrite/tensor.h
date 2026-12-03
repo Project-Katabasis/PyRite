@@ -10,7 +10,7 @@ class Tensor {
 public:
     // std::vector<float> data;
     Tensor to(Device device) const;
-
+    Device device() const;
     std::vector<int> shape;
     bool requires_grad;
     float* data_ptr() { return static_cast<float*>(storage_->data()); }
@@ -20,7 +20,7 @@ public:
     Tensor();
 
     static Tensor random(std::vector<int> shape, float min = 0.0f, float max = 1.0f);
-    static Tensor zeros(std::vector<int> shape);
+    static Tensor zeros(std::vector<int> shape, Device device = default_device_);
     static Tensor empty(std::vector<int> shape, Device device = default_device_);
 
 
@@ -69,7 +69,10 @@ public:
 
     // Shares storage with the source — no data movement. Element count must match.
     Tensor reshape(std::vector<int> shape) const;
-
+    
+    //adam step for fused adam kernel use
+    static void adamStep(Tensor& weight, Tensor& momentum, Tensor& velocity, const Tensor& grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr);
+    
     void print() const;
     int size() const;
 

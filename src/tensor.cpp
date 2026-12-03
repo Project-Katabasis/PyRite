@@ -28,6 +28,8 @@ Tensor::Tensor() : shape({0}), requires_grad(false) {
     storage_ = std::make_shared<Storage>(0, default_device_, allocatorFor(default_device_));
 }
 
+Device Tensor::device() const { return storage_->device(); }
+
 // uninitialized storage — callers must fully overwrite it
 Tensor::Tensor(std::vector<int> shape, Device device, Uninit)
     : shape(shape), requires_grad(false) {
@@ -61,11 +63,11 @@ Tensor Tensor::random(std::vector<int> shape, float min, float max) {
     return Tensor(data, shape);
 }
 
-Tensor Tensor::zeros(std::vector<int> shape) {
+Tensor Tensor::zeros(std::vector<int> shape, Device device) {
     int total = 1;
     for (int d : shape) total *= d;
     std::vector<float> data(total, 0.0f);  // vector of `total` zeros
-    return Tensor(data, shape);
+    return Tensor(data, shape, false, device);
 }
 
 void Tensor::print() const {
@@ -324,4 +326,16 @@ Tensor Tensor::softmax(const Tensor& input) {
     Tensor result = Tensor::empty(input.shape, input.storage_->device());
     ops::softmax(result.data_ptr(), input.data_ptr(), input.shape[0], input.shape[1], input.storage_->device());
     return result;
+}
+
+
+void Tensor::adamStep(Tensor& weight, Tensor& momentum, Tensor& velocity, const Tensor& grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr) {
+    Device d = weight.storage_->device();
+    if (momentum.shape != weight.shape || velocity.shape != weight.shape || grad.shape != weight.shape)
+        throw std::invalid_argument("Tensor::adamStep: shape mismatch");
+    if (momentum.storage_->device() != d || velocity.storage_->device() != d
+                                         || grad.storage_->device() != d)
+        throw std::invalid_argument("Tensor::adamStep: tensors on different devices");
+
+    ops::adamStep(weight.data_ptr(), momentum.data_ptr(), velocity.data_ptr(), grad.data_ptr(), lr, b1, b2, eps, mCorr, vCorr, weight.size(), d);
 }

@@ -47,4 +47,5 @@ namespace cpu_ops {
 
     void reorder(float* out, const float* in, const int* dst_to_src, int size);
 
+    void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size);
 }
