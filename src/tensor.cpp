@@ -4,47 +4,48 @@
 #include <functional>
 #include <stdexcept>
 #include <stdio.h>
-#include <cuda_runtime.h>
-#include "pyrite/memory/allocators/cpuAllocator.h"
-#include "pyrite/memory/allocators/cudaAllocator.h"
+#include "pyrite/memory/deviceAllocators.h"
 #include <cstring>
 #include "pyrite/ops/ops.h"
 #include "pyrite/ops/cpuOps.h"          // funcApply only — not in ops:: dispatch
 
-static CPUAllocator _cpu_alloc;
-static CUDAAllocator _cuda_alloc;
-Allocator* Tensor::default_alloc_ = &_cpu_alloc;
+Device Tensor::default_device_ = Device::CPU;
+
+void Tensor::setDevice(Device device) {
+    default_device_ = device;
+}
+
+Tensor::Tensor(const std::vector<float>& data, std::vector<int> shape,
+               bool requires_grad, Device device)
+    : shape(shape), requires_grad(requires_grad) {
+    size_t bytes = data.size() * sizeof(float);
+    storage_ = std::make_shared<Storage>(bytes, device, allocatorFor(device));
+    // src is a std::vector — always host memory, by type
+    ops::copy(storage_->data(), device, data.data(), Device::CPU, bytes);
+}
+
+Tensor::Tensor() : shape({0}), requires_grad(false) {
+    storage_ = std::make_shared<Storage>(0, default_device_, allocatorFor(default_device_));
+}
+
+// uninitialized storage — callers must fully overwrite it
+Tensor::Tensor(std::vector<int> shape, Device device, Uninit)
+    : shape(shape), requires_grad(false) {
+    storage_ = std::make_shared<Storage>((size_t)size() * sizeof(float),
+                                         device, allocatorFor(device));
+}
+
+Tensor Tensor::empty(std::vector<int> shape, Device device) {
+    return Tensor(shape, device, Uninit{});
+}
 
 Tensor Tensor::to(Device device) const {
     if (storage_->device() == device) return *this;
-    size_t bytes = size() * sizeof(float);
-    Allocator* alloc = (device == Device::CUDA) ? (Allocator*)&_cuda_alloc : (Allocator*)&_cpu_alloc;
-    Tensor result;
-    result.shape = shape;
+    Tensor result = Tensor::empty(shape, device);
     result.requires_grad = requires_grad;
-    result.storage_ = std::make_shared<Storage>(bytes, device, alloc);
-    if (device == Device::CUDA)
-        cudaMemcpy(result.storage_->data(), data_ptr(), bytes, cudaMemcpyHostToDevice);
-    else
-        cudaMemcpy(result.storage_->data(), data_ptr(), bytes, cudaMemcpyDeviceToHost);
+    ops::copy(result.data_ptr(), device, data_ptr(), storage_->device(),
+              (size_t)size() * sizeof(float));
     return result;
-}
-
-Tensor::Tensor(std::vector<float> data, std::vector<int> shape, bool requires_grad)
-    : shape(shape), requires_grad(requires_grad) {
-
-        size_t bytes = data.size() * sizeof(float);
-        storage_ = std::make_shared<Storage>(bytes, Device::CPU, default_alloc_);
-        std::memcpy(storage_->data(), data.data(), bytes);
-
-    }
-
-Tensor::Tensor(std::vector<float> data)
-    : shape({(int)data.size()}), requires_grad(false)
-{
-    size_t bytes = data.size() * sizeof(float);
-    storage_ = std::make_shared<Storage>(bytes, Device::CPU, default_alloc_);
-    std::memcpy(storage_->data(), data.data(), bytes);
 }
 
 Tensor Tensor::random(std::vector<int> shape, float min, float max) {
@@ -93,7 +94,7 @@ Tensor Tensor::matAdd(Tensor a, Tensor b) {
     if (a.shape != b.shape) {
         throw std::invalid_argument("Shape mismatch in matAdd: incompatible dimensions");
     }
-    Tensor result = Tensor::zeros(a.shape); // construct empty result Tensor
+    Tensor result = Tensor::empty(a.shape, a.storage_->device()); // construct empty result Tensor
     ops::matAdd(result.data_ptr(), a.data_ptr(), b.data_ptr(), a.size(), a.storage_->device());
 
     return result;
@@ -104,7 +105,7 @@ Tensor Tensor::matSub(Tensor a, Tensor b) {
         throw std::invalid_argument("Shape mismatch in matSub: incompatible dimensions");
     }
 
-    Tensor result = Tensor::zeros(a.shape);   // construct empty result Tensor
+    Tensor result = Tensor::empty(a.shape, a.storage_->device());   // construct empty result Tensor
 
     ops::matSub(result.data_ptr(), a.data_ptr(), b.data_ptr(), a.size(), a.storage_->device());
     
@@ -123,7 +124,7 @@ Tensor Tensor::matMul(Tensor a, Tensor b) {
     int inner = a.shape[1];  // must equal b.shape[0]
     int cols = b.shape[1];
 
-    Tensor result = Tensor::zeros({rows, cols});
+    Tensor result = Tensor::empty({rows, cols}, a.storage_->device());
 
     ops::matMul(result.data_ptr(), a.data_ptr(), b.data_ptr(), rows, cols, inner, a.storage_->device());
 
@@ -134,7 +135,7 @@ Tensor Tensor::transpose(Tensor tensor){
 
     // std::vector<float> result(tensor.shape[0]*tensor.shape[1], 0.0f);
 
-    Tensor result = Tensor::zeros({tensor.shape[1], tensor.shape[0]});
+    Tensor result = Tensor::empty({tensor.shape[1], tensor.shape[0]}, tensor.storage_->device());
 
     ops::transpose(result.data_ptr(), tensor.data_ptr(), tensor.shape[0], tensor.shape[1], tensor.storage_->device());
 
@@ -143,7 +144,7 @@ Tensor Tensor::transpose(Tensor tensor){
 
 Tensor Tensor::scalarMul(Tensor tensor, float num){
 
-    Tensor result = Tensor::zeros(tensor.shape);
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
 
     ops::scalarMul(result.data_ptr(), tensor.data_ptr(), num, tensor.size(), tensor.storage_->device());
 
@@ -153,7 +154,7 @@ Tensor Tensor::scalarMul(Tensor tensor, float num){
 
 Tensor Tensor::scalarAdd(Tensor tensor, float num){
 
-    Tensor result = Tensor::zeros(tensor.shape);
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
 
     ops::scalarAdd(result.data_ptr(), tensor.data_ptr(), num, tensor.size(), tensor.storage_->device());
 
@@ -165,7 +166,7 @@ Tensor Tensor::elementMul(Tensor a, Tensor b){
         throw std::invalid_argument("Shape mismatch in elementMul: Element multiplication must occur between two matrices of equivalent shape");
     }
     
-    Tensor result = Tensor::zeros(a.shape);
+    Tensor result = Tensor::empty(a.shape, a.storage_->device());
 
     ops::elementMul(result.data_ptr(), a.data_ptr(), b.data_ptr(), a.size(), a.storage_->device());
 
@@ -176,7 +177,7 @@ Tensor Tensor::elementDiv(Tensor a, Tensor b){
     if(a.shape != b.shape){
         throw std::invalid_argument("Shape mismatch in elementDiv: Element division must occur between two matrices of equivalent shape");
     }
-    Tensor result = Tensor::zeros(a.shape);
+    Tensor result = Tensor::empty(a.shape, a.storage_->device());
 
     ops::elementDiv(result.data_ptr(), a.data_ptr(), b.data_ptr(), a.size(), a.storage_->device());
 
@@ -189,14 +190,44 @@ Tensor Tensor::sum(Tensor tensor){
 }
 
 Tensor Tensor::funcApply(Tensor tensor, std::function<float(float)> functionApplied){
-    Tensor result = Tensor::zeros(tensor.shape);
+    // Host std::function cannot run on device memory. Guard both the input and the
+    // allocation device, since empty() takes its device from default_device_.
+    if (tensor.storage_->device() != Device::CPU || default_device_ != Device::CPU)
+        throw std::invalid_argument(
+            "Tensor::funcApply is CPU-only; use a named op (relu/logElm/sqrtElm) "
+            "or move the tensor with .to(Device::CPU)");
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
     cpu_ops::funcApply(result.data_ptr(), tensor.data_ptr(), tensor.size(), functionApplied);
+    return result;
+}
+
+Tensor Tensor::relu(Tensor tensor){
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
+    ops::relu(result.data_ptr(), tensor.data_ptr(), tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::reluBackward(Tensor tensor, Tensor grad){
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
+    ops::reluBackward(result.data_ptr(), grad.data_ptr(), tensor.data_ptr(), tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::logElm(Tensor tensor){
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
+    ops::logElm(result.data_ptr(), tensor.data_ptr(), tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::sqrtElm(Tensor tensor) {
+    Tensor result = Tensor::empty(tensor.shape, tensor.storage_->device());
+    ops::sqrtElm(result.data_ptr(), tensor.data_ptr(), tensor.size(), tensor.storage_->device());
     return result;
 }
 
 
 Tensor Tensor::colSum(Tensor tensor){
-    Tensor result = Tensor::zeros({tensor.shape[0], 1});
+    Tensor result = Tensor::empty({tensor.shape[0], 1}, tensor.storage_->device());
 
     ops::colSum(result.data_ptr(), tensor.data_ptr(), tensor.shape[0], tensor.shape[1], tensor.storage_->device());
 
@@ -204,7 +235,7 @@ Tensor Tensor::colSum(Tensor tensor){
 }
 
 Tensor Tensor::broadcast(Tensor tensor, int cols) {
-    Tensor result = Tensor::zeros({tensor.shape[0], cols});
+    Tensor result = Tensor::empty({tensor.shape[0], cols}, tensor.storage_->device());
 
     ops::broadcast(result.data_ptr(), tensor.data_ptr(), tensor.shape[0], cols, tensor.storage_->device());
     
@@ -215,7 +246,7 @@ Tensor Tensor::colSelect(Tensor tensor, std::vector<int> indices){
     int rows = tensor.shape[0];
     int n_cols = indices.size();
 
-    Tensor result = Tensor::zeros({rows, n_cols});
+    Tensor result = Tensor::empty({rows, n_cols}, tensor.storage_->device());
 
     ops::colSelect(result.data_ptr(), tensor.data_ptr(), rows, tensor.shape[1], indices.data(), n_cols, tensor.storage_->device());
     return result;
@@ -252,8 +283,12 @@ Tensor Tensor::col2im(Tensor cols, int in_C, int in_H, int in_W, int kH, int kW,
 
 
 float Tensor::at(int i) const {
-    return data_ptr()[i];
+    if (storage_->device() == Device::CPU) return data_ptr()[i];
+    float host_val = 0.0f;
+    ops::copy(&host_val, Device::CPU, data_ptr() + i, storage_->device(), sizeof(float));
+    return host_val;
 }
+
 
 
 // scatter Add
@@ -272,13 +307,7 @@ Tensor Tensor::reorder(const Tensor& input, const std::vector<int>& dst_to_src, 
 }
 
 Tensor Tensor::softmax(const Tensor& input) {
-    Tensor result = Tensor::zeros(input.shape);
+    Tensor result = Tensor::empty(input.shape, input.storage_->device());
     ops::softmax(result.data_ptr(), input.data_ptr(), input.shape[0], input.shape[1], input.storage_->device());
-    return result;
-}
-
-Tensor Tensor::sqrtElm(Tensor tensor) {
-    Tensor result = Tensor::zeros(tensor.shape);
-    ops::sqrtElm(result.data_ptr(), tensor.data_ptr(), tensor.size(), tensor.storage_->device());
     return result;
 }

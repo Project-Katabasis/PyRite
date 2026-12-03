@@ -5,6 +5,9 @@
 
 namespace ops {
 
+    // ── Copy ops ────────────────────────────────────────────────────────────
+    void copy(void* dst, Device dstDevice, const void* src, Device srcDevice, size_t bytes);
+
     // ── Matrix operations ─────────────────────────────────────────────────────
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device);
     void matAdd(float* C, const float* A, const float* B, int size, Device device);
@@ -15,6 +18,8 @@ namespace ops {
     void scalarAdd(float* out, const float* in, float scalar, int size, Device device);
     void elementMul(float* C, const float* A, const float* B, int size, Device device);
     void elementDiv(float* C, const float* A, const float* B, int size, Device device);
+    void sqrtElm(float* out, const float* in, int size, Device device);
+    void logElm(float* out, const float* in, int size, Device device);
 
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols, Device device);
@@ -43,6 +48,6 @@ namespace ops {
     
     void reorder(float* out, const float* in, const int* dst_to_src, int size, Device device);
 
-    void sqrtElm(float* out, const float* in, int size, Device device);
+
 
 }

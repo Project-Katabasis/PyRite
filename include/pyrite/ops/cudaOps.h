@@ -2,6 +2,11 @@
 
 namespace cuda_ops {
 
+    // ── Copy ops ────────────────────────────────────────────────────────────
+    void copyHostToDevice(void* dst, const void* src, size_t bytes);
+    void copyDeviceToHost(void* dst, const void* src, size_t bytes);
+    void copyDeviceToDevice(void* dst, const void* src, size_t bytes);
+
     // ── Matrix ops ────────────────────────────────────────────────────────────
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner);
     void matAdd(float* C, const float* A, const float* B, int size);
@@ -13,6 +18,7 @@ namespace cuda_ops {
     void elementMul(float* C, const float* A, const float* B, int size);
     void elementDiv(float* C, const float* A, const float* B, int size);
     void sqrtElm(float* out, const float* in, int size);
+    void logElm(float* out, const float *in, int size);
 
     // ── Shape ops ─────────────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
@@ -37,6 +43,7 @@ namespace cuda_ops {
                 int in_C, int in_H, int in_W,
                 int kH, int kW, int stride, int pad,
                 int outH, int outW, int N, int n_cols);
-
+    
+    void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols);
 
 }

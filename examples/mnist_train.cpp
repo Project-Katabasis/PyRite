@@ -10,21 +10,14 @@
 
 #ifdef USE_CUDA
 #include <cuda_runtime.h>
-static const Device DEVICE = Device::CUDA;
-#else
-static const Device DEVICE = Device::CPU;
 #endif
 
 float evaluate(Network& net, Tensor& images, Tensor& labels, int n_samples) {
     int correct = 0;
     for (int i = 0; i < n_samples; i++) {
         std::vector<int> idx = {i};
-        Tensor input = Tensor::colSelect(images, idx);
-        Tensor label = Tensor::colSelect(labels, idx);
-
-#ifdef USE_CUDA
-        input = input.to(Device::CUDA);
-#endif
+        Tensor input  = Tensor::colSelect(images, idx);
+        Tensor label  = Tensor::colSelect(labels, idx);
 
         Tensor output = net.forward(input);
 
@@ -45,6 +38,7 @@ int main() {
 #endif
     std::cout << " ===" << std::endl;
 
+    // Load on CPU first
     std::cout << "Loading MNIST..." << std::endl;
     Tensor train_images = loadMNISTImages("data/train-images-idx3-ubyte", 60000);
     Tensor train_labels = loadMNISTLabels("data/train-labels-idx1-ubyte", 60000);
@@ -52,6 +46,16 @@ int main() {
     Tensor test_labels  = loadMNISTLabels("data/t10k-labels-idx1-ubyte",  10000);
     std::cout << "Loaded." << std::endl;
 
+#ifdef USE_CUDA
+    // Switch to CUDA after loading, then move data
+    Tensor::setDevice(Device::CUDA);
+    train_images = train_images.to(Device::CUDA);
+    train_labels = train_labels.to(Device::CUDA);
+    test_images  = test_images.to(Device::CUDA);
+    test_labels  = test_labels.to(Device::CUDA);
+#endif
+
+    // Build network — weights initialize on current device
     Network net;
     net.add(new Dense(784, 128));
     net.add(new ReLU());
@@ -61,10 +65,6 @@ int main() {
 
     net.set_loss(new SoftmaxCrossEntropy());
     net.set_optimizer(new Adam());
-
-#ifdef USE_CUDA
-    net.to(Device::CUDA);
-#endif
 
     DataLoader loader(train_images, train_labels, 32, true);
     net.set_dataLoader(&loader);

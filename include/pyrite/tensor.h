@@ -16,12 +16,13 @@ public:
     float* data_ptr() { return static_cast<float*>(storage_->data()); }
     const float* data_ptr() const { return static_cast<const float*>(storage_->data()); }
 
-    Tensor(std::vector<float> data, std::vector<int> shape, bool requires_grad = false);
-    Tensor(std::vector<float> data);  // infers 1D shape
-    Tensor() : shape({0}), requires_grad(false) {storage_ = std::make_shared<Storage>(0, Device::CPU, default_alloc_);}
+    Tensor(const std::vector<float>& data, std::vector<int> shape, bool requires_grad = false, Device device = default_device_);
+    Tensor();
 
     static Tensor random(std::vector<int> shape, float min = 0.0f, float max = 1.0f);
     static Tensor zeros(std::vector<int> shape);
+    static Tensor empty(std::vector<int> shape, Device device = default_device_);
+
 
     static Tensor matAdd(Tensor a, Tensor b);
     static Tensor matSub(Tensor a, Tensor b);
@@ -37,6 +38,11 @@ public:
     static Tensor broadcast(Tensor tensor, int cols);
     static Tensor colSelect(Tensor tensor, std::vector<int> indices);
     
+    static Tensor sqrtElm(Tensor tensor);
+    static Tensor logElm(Tensor tensor);
+    static Tensor relu(Tensor tensor);
+    static Tensor reluBackward(Tensor tensor, Tensor grad);
+
     //convolutional functions
     static Tensor im2col(Tensor input, int in_C, int in_H, int in_W,
                         int kH, int kW, int stride, int pad);
@@ -57,13 +63,15 @@ public:
     // softmax (column-wise)
     static Tensor softmax(const Tensor& input);
 
-    static Tensor sqrtElm(Tensor tensor);
-        
+    
+    static Device default_device_;
+    static void setDevice(Device device);
 
     void print() const;
     int size() const;
 
     private:
+        struct Uninit {};
+        Tensor(std::vector<int> shape, Device device, Uninit);
         std::shared_ptr<Storage> storage_;
-        static Allocator* default_alloc_;
 };

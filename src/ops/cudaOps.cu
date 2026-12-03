@@ -6,16 +6,29 @@ static inline int blocks(int n, int tpb = 256) { return (n + tpb - 1) / tpb; }
 
 namespace cuda_ops {
 
+    // ── Copy ops ────────────────────────────────────────────────────────────
+    void copyHostToDevice(void* dst, const void* src, size_t bytes){
+        cudaMemcpy(dst, src, bytes, cudaMemcpyHostToDevice);
+    }
+    void copyDeviceToHost(void* dst, const void* src, size_t bytes){
+        cudaMemcpy(dst, src, bytes, cudaMemcpyDeviceToHost);
+    }
+    void copyDeviceToDevice(void* dst, const void* src, size_t bytes){
+        cudaMemcpy(dst, src, bytes, cudaMemcpyDeviceToDevice);
+    }
+
     // ── Matrix ops ────────────────────────────────────────────────────────────
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner) {
-        naiveMatMul<<<blocks(rows * cols), 256>>>(C, A, B, rows, inner, cols);
+        dim3 block(16, 16);
+        dim3 grid((cols + 15) / 16, (rows + 15) / 16);   // x -> output cols, y -> output rows
+        naiveMatMul<<<grid, block>>>(C, A, B, rows, cols, inner);
         cudaDeviceSynchronize();
     }
 
     void matAdd(float* C, const float* A, const float* B, int size) {
         elementwiseAdd<<<blocks(size), 256>>>(C, A, B, size);
         cudaDeviceSynchronize();
-    }
+    } //
 
     // ── Elementwise ops ───────────────────────────────────────────────────────
     void elementMul(float* C, const float* A, const float* B, int size) {
@@ -35,6 +48,11 @@ namespace cuda_ops {
 
     void sqrtElm(float* out, const float* in, int size) {
         sqrtKernel<<<blocks(size), 256>>>(out, in, size);
+        cudaDeviceSynchronize();
+    }
+
+    void logElm(float* out, const float *in, int size){
+        logKernel<<<blocks(size), 256>>>(out, in, size);
         cudaDeviceSynchronize();
     }
 
@@ -109,5 +127,16 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols) {
+        int* d_indices;
+        cudaMalloc(&d_indices, n_cols * sizeof(int));
+        cudaMemcpy(d_indices, indices, n_cols * sizeof(int), cudaMemcpyHostToDevice);
+
+        dim3 block(16, 16);
+        dim3 grid((n_cols + 15) / 16, (rows + 15) / 16);
+        naiveColSelect<<<grid, block>>>(out, in, d_indices, rows, in_cols, n_cols);
+        cudaDeviceSynchronize();
+        cudaFree(d_indices);
+    }
 
 }

@@ -14,7 +14,7 @@ __global__ void reluBackwardKernel(float *c, float *grad, float *a, int size);
 __global__ void transposeKernel(float *c, float *a, int rows, int cols, int size);
 __global__ void broadcastKernel(float *c, float *a, int outCols, int size);
 __global__ void sqrtKernel(float *c, const float *a, int size);
-
+__global__ void logKernel(float *c, const float *a, int size);
 
 
 
@@ -50,5 +50,7 @@ __global__ void col2imKernel(
 __global__ void naiveColSum(float* out, const float* in, int rows, int cols);
 
 __global__ void naiveSoftmax(float* out, const float* in, int rows, int cols);
+
+__global__ void naiveColSelect(float* out, const float* in, const int* indices, int n_rows, int n_cols_in, int batch_size);
 
 //reductions

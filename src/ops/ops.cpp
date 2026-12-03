@@ -4,6 +4,17 @@
 
 namespace ops {
 
+    void copy(void* dst, Device dstDevice, const void* src, Device srcDevice, size_t bytes) {
+        if (dstDevice == Device::CPU && srcDevice == Device::CPU)
+            cpu_ops::copy(dst, src, bytes);
+        else if (dstDevice == Device::CUDA && srcDevice == Device::CPU)
+            cuda_ops::copyHostToDevice(dst, src, bytes);
+        else if (dstDevice == Device::CPU && srcDevice == Device::CUDA)
+            cuda_ops::copyDeviceToHost(dst, src, bytes);
+        else
+            cuda_ops::copyDeviceToDevice(dst, src, bytes);
+    }
+
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device) {
         if (device == Device::CPU) cpu_ops::matMul(C, A, B, rows, cols, inner);
         else cuda_ops::matMul(C, A, B, rows, cols, inner);
@@ -37,6 +48,16 @@ namespace ops {
     void elementDiv(float* C, const float* A, const float* B, int size, Device device) {
         if (device == Device::CPU) cpu_ops::elementDiv(C, A, B, size);
         else cuda_ops::elementDiv(C, A, B, size);
+    }
+
+    void sqrtElm(float* out, const float* in, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::sqrtElm(out, in, size);
+        else cuda_ops::sqrtElm(out, in, size);
+    }
+
+    void logElm(float* out, const float* in, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::logElm(out, in, size);
+        else cuda_ops::logElm(out, in, size);
     }
 
     void transpose(float* out, const float* in, int rows, int cols, Device device) {
@@ -96,21 +117,13 @@ namespace ops {
     }
 
     void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols, Device device) {
-        cpu_ops::colSelect(out, in, rows, in_cols, indices, n_cols);
+        if (device == Device::CPU) cpu_ops::colSelect(out, in, rows, in_cols, indices, n_cols);
+        else cuda_ops::colSelect(out, in, rows, in_cols, indices, n_cols);
     }
 
     void reorder(float* out, const float* in, const int* dst_to_src, int size, Device device) {
         cpu_ops::reorder(out, in, dst_to_src, size);
     }
 
-    void funcApply(float* out, const float* in, int size, const std::function<float(float)>& fn){
-        for(int i = 0; i < size; i++){
-            out[i] = fn(in[i]);
-        }
-    }
 
-    void sqrtElm(float* out, const float* in, int size, Device device) {
-        if (device == Device::CPU) cpu_ops::sqrtElm(out, in, size);
-        else cuda_ops::sqrtElm(out, in, size);
-        }
 }

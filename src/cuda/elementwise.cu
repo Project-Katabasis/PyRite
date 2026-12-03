@@ -80,3 +80,10 @@ __global__ void sqrtKernel(float *c, const float *a, int size){
         c[i] = sqrtf(a[i]);
     }
 }
+
+__global__ void logKernel(float *c, const float *a, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if(i < size){
+        c[i] = log(a[i]);
+    }
+}

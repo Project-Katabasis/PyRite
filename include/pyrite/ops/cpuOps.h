@@ -5,6 +5,7 @@
 
 namespace cpu_ops {
 
+    void copy(void* dst, const void* src, size_t bytes);
     // ── Matrix operations ─────────────────────────────────────────────────────
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner);
     void matAdd(float* C, const float* A, const float* B, int size);
@@ -15,7 +16,8 @@ namespace cpu_ops {
     void scalarAdd(float* out, const float* in, float scalar, int size);
     void elementMul(float* C, const float* A, const float* B, int size);
     void elementDiv(float* C, const float* A, const float* B, int size);
-
+    void sqrtElm(float* out, const float* in, int size);
+    void logElm(float* out, const float* in, int size);
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
     void broadcast(float* out, const float* in, int rows, int out_cols);
@@ -45,5 +47,4 @@ namespace cpu_ops {
 
     void reorder(float* out, const float* in, const int* dst_to_src, int size);
 
-    void sqrtElm(float* out, const float* in, int size);
 }

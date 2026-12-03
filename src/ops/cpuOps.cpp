@@ -3,8 +3,14 @@
 #include <cmath>        // expf
 #include <functional>   // std::function
 #include <limits>       // std::numeric_limits
+#include <cstring>
 
 namespace cpu_ops{
+
+    void copy(void* dst, const void* src, size_t bytes){
+        std::memcpy(dst, src, bytes);
+    }
+
     void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner){
         for (int i = 0; i < rows * cols; i++) C[i] = 0.0f;
 
@@ -51,6 +57,18 @@ namespace cpu_ops{
         }
     }
 
+    void sqrtElm(float* out, const float* in, int size) {
+        for (int i = 0; i < size; i++){
+            out[i] = sqrtf(in[i]);
+        }
+    }
+
+    void logElm(float* out, const float* in, int size) {
+        for (int i = 0; i < size; i++){
+            out[i] = log(in[i]);
+        }
+    }
+
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols){
         for(int i = 0; i < rows; i ++){
@@ -86,11 +104,14 @@ namespace cpu_ops{
 
     void softmax(float* out, const float* in, int rows, int cols){
         for (int j = 0; j < cols; j++) {
+            float maxv = in[j];                          // in[0 * cols + j]
+            for (int i = 1; i < rows; i++)
+                maxv = fmaxf(maxv, in[i * cols + j]);
             float denom = 0.0f;
             for (int i = 0; i < rows; i++)
-                denom += expf(in[i * cols + j]);
+                denom += expf(in[i * cols + j] - maxv);
             for (int i = 0; i < rows; i++)
-                out[i * cols + j] = expf(in[i * cols + j]) / denom;
+                out[i * cols + j] = expf(in[i * cols + j] - maxv) / denom;
         }
     }
 
@@ -204,11 +225,5 @@ namespace cpu_ops{
         for (int dst = 0; dst < size; dst++) {
             out[dst] = in[dst_to_src[dst]];
         }    
-    }
-
-    void sqrtElm(float* out, const float* in, int size) {
-        for (int i = 0; i < size; i++){
-            out[i] = sqrtf(in[i]);
-        }
     }
 }
