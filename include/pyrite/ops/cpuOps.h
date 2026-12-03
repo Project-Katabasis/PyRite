@@ -14,6 +14,8 @@ namespace cpu_ops {
     // ── Elementwise operations ────────────────────────────────────────────────
     void scalarMul(float* out, const float* in, float scalar, int size);
     void scalarAdd(float* out, const float* in, float scalar, int size);
+    void subScaled(float* out, const float* a, const float* b, float scale, int size);
+    void addScaled(float* out, const float* a, const float* b, float scale, int size);
     void elementMul(float* C, const float* A, const float* B, int size);
     void elementDiv(float* C, const float* A, const float* B, int size);
     void sqrtElm(float* out, const float* in, int size);
@@ -48,4 +50,6 @@ namespace cpu_ops {
     void reorder(float* out, const float* in, const int* dst_to_src, int size);
 
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size);
+
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale);
 }

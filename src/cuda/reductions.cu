@@ -25,6 +25,32 @@ __global__ void naiveSoftmax(float* out, const float* in, int rows, int cols) {
     }
 }
 
+// One thread per column. Same arithmetic as cpu_ops::softmaxCEColumns:
+// fused softmax + log-softmax + target dot product, so the max and the
+// sumexp denominator are computed once and shared.
+__global__ void softmaxCEColumnsKernel(float* partials, float* softmaxOut, const float* pred,
+                                       const float* target, int rows, int cols, float scale) {
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j < cols) {
+        float m = pred[j];
+        for (int i = 1; i < rows; i++)
+            m = fmaxf(m, pred[i * cols + j]);
+
+        float denom = 0.0f;
+        for (int i = 0; i < rows; i++)
+            denom += expf(pred[i * cols + j] - m);
+
+        float logDenom = logf(denom);
+        float acc = 0.0f;
+        for (int i = 0; i < rows; i++) {
+            int k = i * cols + j;
+            softmaxOut[k] = expf(pred[k] - m) / denom;
+            acc += target[k] * (pred[k] - m - logDenom);
+        }
+        partials[j] = acc * scale;
+    }
+}
+
 __global__ void naiveColSelect(float* out, const float* in, const int* indices, int n_rows, int n_cols_in, int batch_size) {
     int col = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;

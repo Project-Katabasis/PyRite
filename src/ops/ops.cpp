@@ -41,6 +41,16 @@ namespace ops {
         else cuda_ops::scalarAdd(out, in, scalar, size);
     }
 
+    void subScaled(float* out, const float* a, const float* b, float scale, int size, Device device){
+        if (device == Device::CPU) cpu_ops::subScaled(out, a, b, scale, size);
+        else cuda_ops::subScaled(out, a, b, scale, size);
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size, Device device){
+        if (device == Device::CPU) cpu_ops::addScaled(out, a, b, scale, size);
+        else cuda_ops::addScaled(out, a, b, scale, size);
+    }
+
     void elementMul(float* C, const float* A, const float* B, int size, Device device) {
         if (device == Device::CPU) cpu_ops::elementMul(C, A, B, size);
         else cuda_ops::elementMul(C, A, B, size);
@@ -140,6 +150,13 @@ namespace ops {
             cpu_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
         else
             cuda_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+    }
+
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale, Device device){
+        if (device == Device::CPU)
+            cpu_ops::softmaxCEColumns(partials, softmaxOut, pred, target, rows, cols, scale);
+        else
+            cuda_ops::softmaxCEColumns(partials, softmaxOut, pred, target, rows, cols, scale);
     }
 
 }

@@ -28,8 +28,12 @@ public:
     static Tensor matSub(Tensor a, Tensor b);
     static Tensor matMul(Tensor a, Tensor b);
     static Tensor transpose(Tensor tensor);
+
     static Tensor scalarMul(Tensor tensor, float num);
     static Tensor scalarAdd(Tensor tensor, float num);
+    static Tensor subScaled(Tensor a, Tensor b, float scale);   // (a - b) * scale
+    static Tensor addScaled(Tensor a, Tensor b, float scale);   // (a + b) * scale
+
     static Tensor elementMul(Tensor a, Tensor b);
     static Tensor elementDiv(Tensor a, Tensor b);
     static Tensor sum(Tensor tensor);
@@ -72,7 +76,7 @@ public:
     
     //adam step for fused adam kernel use
     static void adamStep(Tensor& weight, Tensor& momentum, Tensor& velocity, const Tensor& grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr);
-    
+    static Tensor softmaxCEColumns(const Tensor& pred, const Tensor& target, Tensor& softmaxOut, float scale);
     void print() const;
     int size() const;
 

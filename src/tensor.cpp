@@ -164,6 +164,30 @@ Tensor Tensor::scalarAdd(Tensor tensor, float num){
     return result;
 }
 
+Tensor Tensor::subScaled(Tensor a, Tensor b, float scale){
+    if (a.shape != b.shape)
+        throw std::invalid_argument("Shape mismatch in subScaled");
+
+    Tensor result = Tensor::empty(a.shape, a.storage_->device());
+
+    ops::subScaled(result.data_ptr(), a.data_ptr(), b.data_ptr(), scale, a.size(), a.storage_->device());
+
+    return result;
+}
+
+Tensor Tensor::addScaled(Tensor a, Tensor b, float scale){
+    if (a.shape != b.shape)
+        throw std::invalid_argument("Shape mismatch in addScaled");
+
+    Tensor result = Tensor::empty(a.shape, a.storage_->device());
+
+    ops::addScaled(result.data_ptr(), a.data_ptr(), b.data_ptr(), scale, a.size(), a.storage_->device());
+
+    return result;
+}
+
+
+
 Tensor Tensor::elementMul(Tensor a, Tensor b){
     if(a.shape != b.shape){
         throw std::invalid_argument("Shape mismatch in elementMul: Element multiplication must occur between two matrices of equivalent shape");
@@ -338,4 +362,23 @@ void Tensor::adamStep(Tensor& weight, Tensor& momentum, Tensor& velocity, const 
         throw std::invalid_argument("Tensor::adamStep: tensors on different devices");
 
     ops::adamStep(weight.data_ptr(), momentum.data_ptr(), velocity.data_ptr(), grad.data_ptr(), lr, b1, b2, eps, mCorr, vCorr, weight.size(), d);
+}
+Tensor Tensor::softmaxCEColumns(const Tensor& pred, const Tensor& target, Tensor& softmaxOut, float scale){
+    if (pred.shape != target.shape)
+        throw std::invalid_argument("Shape mismatch in softmaxCEColumns");
+
+    Device d = pred.storage_->device();
+    if (target.storage_->device() != d)
+        throw std::invalid_argument("softmaxCEColumns: tensors on different devices");
+
+    int rows = pred.shape[0];
+    int cols = pred.shape[1];
+
+    // Two outputs: the per-column partials we return, and the softmax matrix
+    // the caller keeps for backward(). Both allocated here.
+    softmaxOut    = Tensor::empty(pred.shape, d);
+    Tensor result = Tensor::empty({1, cols}, d);
+
+    ops::softmaxCEColumns(result.data_ptr(), softmaxOut.data_ptr(),pred.data_ptr(), target.data_ptr(), rows, cols, scale, d);
+    return result;
 }

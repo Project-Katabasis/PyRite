@@ -4,6 +4,7 @@
 #include <functional>   // std::function
 #include <limits>       // std::numeric_limits
 #include <cstring>
+#include <stdexcept>
 
 namespace cpu_ops{
 
@@ -46,6 +47,19 @@ namespace cpu_ops{
             out[i] = in[i] + scalar;
         }
     }
+
+    void subScaled(float* out, const float* a, const float* b, float scale, int size){
+        for(int i = 0; i < size; i++){
+            out[i] = (a[i] - b[i]) * scale;
+        }
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size){
+        for(int i = 0; i < size; i++){
+            out[i] = (a[i] + b[i]) * scale;
+        }
+    }
+
     void elementMul(float* C, const float* A, const float* B, int size){
         for(int i = 0; i < size; i++){
             C[i] = A[i] * B[i];
@@ -225,6 +239,34 @@ namespace cpu_ops{
         for (int dst = 0; dst < size; dst++) {
             out[dst] = in[dst_to_src[dst]];
         }    
+    }
+
+    // Column-wise softmax + cross-entropy in one pass.
+    // Writes the full softmax matrix (backward() needs it) and one scaled
+    // loss contribution per column. log-softmax is computed as
+    // (x - max - log(sumexp)) rather than log(softmax(x)): sumexp always
+    // contains exp(0)=1 from the max element, so log(sumexp) is finite and
+    // we never take the log of a probability that underflowed to zero.
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred,
+                          const float* target, int rows, int cols, float scale){
+        for (int j = 0; j < cols; j++) {
+            float m = pred[j];                                  // pred[0 * cols + j]
+            for (int i = 1; i < rows; i++)
+                m = fmaxf(m, pred[i * cols + j]);
+
+            float denom = 0.0f;
+            for (int i = 0; i < rows; i++)
+                denom += expf(pred[i * cols + j] - m);
+
+            float logDenom = logf(denom);
+            float acc = 0.0f;
+            for (int i = 0; i < rows; i++) {
+                int k = i * cols + j;
+                softmaxOut[k] = expf(pred[k] - m) / denom;
+                acc += target[k] * (pred[k] - m - logDenom);    // target * log-softmax
+            }
+            partials[j] = acc * scale;
+        }
     }
 
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){

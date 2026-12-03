@@ -114,6 +114,63 @@ int main() {
         cuda_ops::matMul(dO, dA, dB, R, C, INNER);
         down(gpu, dO, R * C); cmp("matMul", cpu, gpu); }
 
+
+    printf("scaled two-tensor:\n");
+    up(dA, A); up(dB, B);
+    PAIR("subScaled", N, cpu_ops::subScaled(cpu.data(), A.data(), B.data(), 0.25f, N),
+                         cuda_ops::subScaled(dO, dA, dB, 0.25f, N))
+    PAIR("addScaled", N, cpu_ops::addScaled(cpu.data(), A.data(), B.data(), 0.25f, N),
+                         cuda_ops::addScaled(dO, dA, dB, 0.25f, N))
+
+    printf("optimizer (in-place, multi-step):\n");
+    {   // adamStep mutates w, m and v. Run several steps so the bias
+        // corrections actually vary, and check all three buffers — an error
+        // confined to v looks correct for the first step or two.
+        std::vector<float> wc(N), mc(N, 0.0f), vc(N, 0.0f), gr(N);
+        for (int i = 0; i < N; i++) { wc[i] = 0.1f * i - 0.5f; gr[i] = 0.3f * ((i % 5) - 2); }
+        float *dW, *dM, *dV, *dGr;
+        cudaMalloc(&dW, N * 4); cudaMalloc(&dM, N * 4);
+        cudaMalloc(&dV, N * 4); cudaMalloc(&dGr, N * 4);
+        up(dW, wc); up(dM, mc); up(dV, vc); up(dGr, gr);
+        const float lr = 0.001f, b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
+        for (int t = 1; t <= 6; t++) {
+            float mC = 1.0f / (1.0f - std::pow(b1, t));
+            float vC = 1.0f / (1.0f - std::pow(b2, t));
+            cpu_ops::adamStep(wc.data(), mc.data(), vc.data(), gr.data(),
+                              lr, b1, b2, eps, mC, vC, N);
+            cuda_ops::adamStep(dW, dM, dV, dGr, lr, b1, b2, eps, mC, vC, N);
+        }
+        down(gpu, dW, N); cmp("adamStep w", wc, gpu);
+        down(gpu, dM, N); cmp("adamStep m", mc, gpu);
+        down(gpu, dV, N); cmp("adamStep v", vc, gpu);
+        cudaFree(dW); cudaFree(dM); cudaFree(dV); cudaFree(dGr); }
+
+    printf("fused loss (two outputs):\n");
+    {   // One-hot target, as the loss actually receives. One logit is pushed
+        // to -120 on purpose: the old softmax()->logElm() path underflowed
+        // there, giving log(0) = -inf and then 0 * -inf = nan.
+        std::vector<float> tgt(N, 0.0f), logits = A;
+        for (int j = 0; j < C; j++) tgt[(j % R) * C + j] = 1.0f;
+        logits[2 * C + 1] = -120.0f;
+        const float scale = -1.0f / C;
+        std::vector<float> pc(C, 0.0f), sc(N, 0.0f);
+        cpu_ops::softmaxCEColumns(pc.data(), sc.data(), logits.data(), tgt.data(),
+                                  R, C, scale);
+        float *dPart, *dSm, *dTgt, *dLog;
+        cudaMalloc(&dPart, C * 4); cudaMalloc(&dSm, N * 4);
+        cudaMalloc(&dTgt, N * 4);  cudaMalloc(&dLog, N * 4);
+        up(dTgt, tgt); up(dLog, logits);
+        cuda_ops::softmaxCEColumns(dPart, dSm, dLog, dTgt, R, C, scale);
+        down(gpu, dPart, C); cmp("softmaxCE part", pc, gpu);
+        down(gpu, dSm, N);   cmp("softmaxCE smax", sc, gpu);
+        bool finite = true;
+        for (int j = 0; j < C; j++) if (!std::isfinite(pc[j])) finite = false;
+        for (int i = 0; i < N; i++) if (!std::isfinite(sc[i])) finite = false;
+        if (!finite) fails++;
+        printf("  %-14s %-6s logit of -120 stays finite (nan regression)\n",
+               "no-nan", finite ? "OK" : "FAIL");
+        cudaFree(dPart); cudaFree(dSm); cudaFree(dTgt); cudaFree(dLog); }
+
     printf("\n%d op(s) disagree between CPU and CUDA\n", fails);
     return fails == 0 ? 0 : 1;
 }

@@ -16,6 +16,8 @@ namespace ops {
     // ── Elementwise operations ────────────────────────────────────────────────
     void scalarMul(float* out, const float* in, float scalar, int size, Device device);
     void scalarAdd(float* out, const float* in, float scalar, int size, Device device);
+    void subScaled(float* out, const float* a, const float* b, float scale, int size, Device device);
+    void addScaled(float* out, const float* a, const float* b, float scale, int size, Device device);
     void elementMul(float* C, const float* A, const float* B, int size, Device device);
     void elementDiv(float* C, const float* A, const float* B, int size, Device device);
     void sqrtElm(float* out, const float* in, int size, Device device);
@@ -50,5 +52,5 @@ namespace ops {
 
     // ── Optimizer ──────────────────────────────────────────────────────────────────
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size, Device device);
-    
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale, Device device);
 }

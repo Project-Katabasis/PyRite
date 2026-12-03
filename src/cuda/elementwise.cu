@@ -36,6 +36,21 @@ __global__ void scalarAddKernel(float *c, const float *a, float scalar, int size
     }
 }
 
+__global__ void subScaledKernel(float *c, const float *a, const float *b, float scale, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if(i < size){
+        c[i] = (a[i] - b[i]) * scale;
+    }
+}
+
+__global__ void addScaledKernel(float *c, const float *a, const float *b, float scale, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if(i < size){
+        c[i] = (a[i] + b[i]) * scale;
+    }
+}
+
+
 __global__ void elementwiseMulKernel(float *c, float *a, float *b, int size){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if(i<size){

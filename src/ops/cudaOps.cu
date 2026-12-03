@@ -123,6 +123,16 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void subScaled(float* out, const float* a, const float* b, float scale, int size){
+        subScaledKernel<<<blocks(size), 256>>>(out, a, b, scale, size);
+        cudaDeviceSynchronize();
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size){
+        addScaledKernel<<<blocks(size), 256>>>(out, a, b, scale, size);
+        cudaDeviceSynchronize();
+    }
+
     void elementDiv(float* C, const float* A, const float* B, int size) {
         elementwiseDiv<<<blocks(size), 256>>>(C, A, B, size);
         cudaDeviceSynchronize();
@@ -138,6 +148,13 @@ namespace cuda_ops {
         naiveColSelect<<<grid, block>>>(out, in, d_indices, rows, in_cols, n_cols);
         cudaDeviceSynchronize();
         cudaFree(d_indices);
+    }
+
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred,
+                          const float* target, int rows, int cols, float scale){
+        softmaxCEColumnsKernel<<<blocks(cols), 256>>>(partials, softmaxOut, pred, target,
+                                                      rows, cols, scale);
+        cudaDeviceSynchronize();
     }
 
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
