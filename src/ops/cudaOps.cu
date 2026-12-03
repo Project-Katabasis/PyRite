@@ -141,7 +141,8 @@ namespace cuda_ops {
     }
 
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
-        throw std::invalid_argument("CUDA not configured for operation");
+        adamStepKernel<<<blocks(size), 256>>>(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+        cudaDeviceSynchronize();
     }
 
 }

@@ -53,4 +53,9 @@ __global__ void naiveSoftmax(float* out, const float* in, int rows, int cols);
 
 __global__ void naiveColSelect(float* out, const float* in, const int* indices, int n_rows, int n_cols_in, int batch_size);
 
-//reductions
+//Reductions 
+
+
+// Optimizers
+// Fused Adam. Updates w, m and v in place; grad is read-only.
+__global__ void adamStepKernel(float* w, float* m, float* v, const float* grad,float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size);
