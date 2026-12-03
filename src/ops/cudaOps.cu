@@ -1,6 +1,7 @@
 #include "pyrite/ops/cudaOps.h"
 #include "pyrite/cuda/kernels.cuh"
 #include <cuda_runtime.h>
+#include <stdexcept>
 
 static inline int blocks(int n, int tpb = 256) { return (n + tpb - 1) / tpb; }
 
@@ -137,6 +138,11 @@ namespace cuda_ops {
         naiveColSelect<<<grid, block>>>(out, in, d_indices, rows, in_cols, n_cols);
         cudaDeviceSynchronize();
         cudaFree(d_indices);
+    }
+
+    void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
+        adamStepKernel<<<blocks(size), 256>>>(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+        cudaDeviceSynchronize();
     }
 
 }

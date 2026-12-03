@@ -13,6 +13,33 @@ epsilon(epsilon), t(0)  {};
 
 void Adam::step(std::vector<Layer*>& layers){
     if(momentumVect.empty()){
+    // first call — one zero momentum/velocity per parameter, on that parameter's device
+        for(Layer* layer : layers){
+            for(auto& [weight, grad] : layer->parameters()){
+                momentumVect.push_back(Tensor::zeros(weight->shape, weight->device()));
+                velocityVect.push_back(Tensor::zeros(weight->shape, weight->device()));
+            }
+        }
+    }
+
+    t++;
+    // Bias corrections are identical for every element, so compute them once here
+    // rather than calling pow() per element (or per GPU thread).
+    float mCorr = 1.0f / (1.0f - std::pow(betaOne, t));
+    float vCorr = 1.0f / (1.0f - std::pow(betaTwo, t));
+
+    int idx = 0;
+    for(Layer* layer : layers){
+        for(auto& [weight, grad] : layer->parameters()){
+            // fused: updates weight, momentum and velocity in a single pass
+            Tensor::adamStep(*weight, momentumVect[idx], velocityVect[idx], *grad,
+                             lr, betaOne, betaTwo, epsilon, mCorr, vCorr);
+            idx++;
+        }
+    }
+}
+
+/*     if(momentumVect.empty()){
     // first call — initialize one zero velocity per parameter
         for(Layer* layer : layers){
             for(auto& [weight, grad] : layer->parameters()){
@@ -37,5 +64,4 @@ void Adam::step(std::vector<Layer*>& layers){
             *weight = Tensor::matSub(*weight, Tensor::scalarMul(Tensor::elementDiv(m_hat, denom), lr));
             idx++;
         }
-    }
-}
+    } */

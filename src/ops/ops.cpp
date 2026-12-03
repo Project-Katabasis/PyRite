@@ -135,5 +135,11 @@ namespace ops {
         cpu_ops::reorder(out, in, dst_to_src, size);
     }
 
+    void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size, Device device) {
+        if (device == Device::CPU)
+            cpu_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+        else
+            cuda_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+    }
 
 }

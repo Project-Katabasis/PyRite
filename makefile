@@ -7,7 +7,7 @@ NVCCFLAGS = -std=c++17 -O3 -Iinclude
 SRC = src/tensor.cpp
 
 CUDA_SRC = src/cuda/elementwise.cu src/cuda/matmul.cu src/cuda/conv_ops.cu \
-           src/cuda/reductions.cu src/ops/cudaOps.cu \
+           src/cuda/reductions.cu src/cuda/optimizers.cu src/ops/cudaOps.cu \
            src/memory/allocators/cudaAllocator.cu
 
 # memory + ops layers — every target needs these. Listed once so adding a
