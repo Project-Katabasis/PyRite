@@ -69,7 +69,8 @@ Tensor Tensor::zeros(std::vector<int> shape) {
 }
 
 void Tensor::print() const {
-    float* ptr = static_cast<float*>(storage_->data());
+    if (storage_->device() != Device::CPU) { to(Device::CPU).print(); return; }
+    const float* ptr = data_ptr();
     int total = size();
     std::cout << "Tensor(shape=[";
     for (size_t i = 0; i < shape.size(); i++) {
@@ -297,7 +298,20 @@ void Tensor::scatterAdd(Tensor& target, const std::vector<int>& indices, const T
 }
 
 int Tensor::argmax() const {
-    return ops::argmax(data_ptr(), size(), storage_->device());
+    if (storage_->device() != Device::CPU) return to(Device::CPU).argmax();
+    return ops::argmax(data_ptr(), size(), Device::CPU);
+}
+
+Tensor Tensor::reshape(std::vector<int> newShape) const {
+    int n = 1;
+    for (int d : newShape) n *= d;
+    if (n != size())
+        throw std::invalid_argument("Tensor::reshape: element count must match");
+    Tensor result;
+    result.shape = newShape;
+    result.requires_grad = requires_grad;
+    result.storage_ = storage_;   // shared on purpose: a reshape moves no bytes
+    return result;
 }
 
 Tensor Tensor::reorder(const Tensor& input, const std::vector<int>& dst_to_src, std::vector<int> shape) {

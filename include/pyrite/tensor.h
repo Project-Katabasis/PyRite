@@ -67,6 +67,9 @@ public:
     static Device default_device_;
     static void setDevice(Device device);
 
+    // Shares storage with the source — no data movement. Element count must match.
+    Tensor reshape(std::vector<int> shape) const;
+
     void print() const;
     int size() const;
 

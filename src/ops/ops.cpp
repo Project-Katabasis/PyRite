@@ -1,6 +1,7 @@
 #include "pyrite/ops/ops.h"
 #include "pyrite/ops/cpuOps.h"
 #include "pyrite/ops/cudaOps.h"
+#include <stdexcept>
 
 namespace ops {
 
@@ -108,11 +109,17 @@ namespace ops {
     }
 
     // scatterAdd, argmax, colSelect, reorder — no CUDA kernels yet, CPU only
+    // `indices` must live on the same device as `target`/`source`.
     void scatterAdd(float* target, const int* indices, const float* source, int size, Device device) {
+        if (device != Device::CPU)
+            throw std::invalid_argument("ops::scatterAdd: no CUDA kernel yet (needs atomicAdd)");
         cpu_ops::scatterAdd(target, indices, source, size);
     }
 
+    // CPU-only by design; Tensor::argmax() stages to host first.
     int argmax(const float* in, int size, Device device) {
+        if (device != Device::CPU)
+            throw std::invalid_argument("ops::argmax: CPU-only; move the tensor to host first");
         return cpu_ops::argmax(in, size);
     }
 
@@ -121,7 +128,10 @@ namespace ops {
         else cuda_ops::colSelect(out, in, rows, in_cols, indices, n_cols);
     }
 
+    // `dst_to_src` must live on the same device as `out`/`in`.
     void reorder(float* out, const float* in, const int* dst_to_src, int size, Device device) {
+        if (device != Device::CPU)
+            throw std::invalid_argument("ops::reorder: no CUDA kernel yet");
         cpu_ops::reorder(out, in, dst_to_src, size);
     }
 
