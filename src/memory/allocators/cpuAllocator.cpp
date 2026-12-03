@@ -5,8 +5,8 @@
 #include <cstdlib>
 
 void* CPUAllocator::allocate(size_t bytes){
-    void* ptr = malloc(bytes);
-    return ptr;
+    if (bytes == 0) return nullptr;
+    return malloc(bytes);
 }
 
 
