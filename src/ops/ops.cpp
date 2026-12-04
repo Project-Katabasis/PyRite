@@ -158,5 +158,20 @@ namespace ops {
         else
             cuda_ops::softmaxCEColumns(partials, softmaxOut, pred, target, rows, cols, scale);
     }
+    
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W,
+                 int kH, int kW, int poolH, int poolW, int N, Device device){
+        if (device == Device::CPU)
+            cpu_ops::maxPool(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N);
+        else
+            cuda_ops::maxPool(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N);
+    }
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, Device device){
+        if (device == Device::CPU)
+            cpu_ops::permuteConvOut(out, in, out_C, outH, outW, N, inverse);
+        else
+            cuda_ops::permuteConvOut(out, in, out_C, outH, outW, N, inverse);
+    }
 
 }

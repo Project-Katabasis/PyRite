@@ -161,5 +161,13 @@ namespace cuda_ops {
         adamStepKernel<<<blocks(size), 256>>>(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
         cudaDeviceSynchronize();
     }
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W,
+                 int kH, int kW, int poolH, int poolW, int N){
+        throw std::invalid_argument("maxPool not setup on CUDA");
+    }
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse){
+        throw std::invalid_argument("permute not setup on CUDA");
+    }
 
 }

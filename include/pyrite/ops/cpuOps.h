@@ -49,7 +49,12 @@ namespace cpu_ops {
 
     void reorder(float* out, const float* in, const int* dst_to_src, int size);
 
+    //Specifc speedup
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size);
 
     void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale);
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse);
+
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N);
 }

@@ -13,7 +13,7 @@ CUDA_SRC = src/cuda/elementwise.cu src/cuda/matmul.cu src/cuda/conv_ops.cu \
 # memory + ops layers — every target needs these. Listed once so adding a
 # file here can't silently break a subset of targets.
 CORE_SRC = src/memory/storage.cpp src/memory/allocators/cpuAllocator.cpp \
-           src/memory/deviceAllocators.cpp src/memory/indexBuffer.cpp \
+           src/memory/deviceAllocators.cpp \
            src/ops/ops.cpp src/ops/cpuOps.cpp $(CUDA_SRC)
 
 COMMON_SRC = src/layers/dense.cpp src/layers/conv2d.cpp src/layers/maxpool2d.cpp \

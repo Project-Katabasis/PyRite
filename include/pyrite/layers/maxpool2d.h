@@ -12,6 +12,6 @@ public:
     std::vector<std::pair<Tensor*, Tensor*>> parameters() override;
 private:
     int in_C, in_H, in_W, kH, kW;
-    std::vector<int> argmax_cache;
+    Tensor argmax_cache;            // Int32, filled by Tensor::maxPool
     std::vector<int> input_shape_cache;
 };
