@@ -11,6 +11,10 @@
 #include "pyrite/dataLoader.h"
 #include "pyrite/examples/mnist.h"
 #include <chrono>
+
+#ifdef USE_CUDA
+#include <cuda_runtime.h>
+#endif
 // make mnist_cnn
 //./mnist_cnn
 // 
@@ -42,14 +46,29 @@ float evaluate(Network& net, Tensor& images, Tensor& labels, int n_samples) {
 }
 
 int main() {
-    std::cout << "=== PyRite MNIST CNN ===" << std::endl;
+    std::cout << "=== PyRite MNIST CNN";
+#ifdef USE_CUDA
+    std::cout << " [CUDA]";
+#endif
+    std::cout << " ===" << std::endl;
 
+    // Load on CPU first
     std::cout << "Loading MNIST..." << std::endl;
     Tensor train_images = loadMNISTImages("data/train-images-idx3-ubyte", 60000);
     Tensor train_labels = loadMNISTLabels("data/train-labels-idx1-ubyte", 60000);
     Tensor test_images  = loadMNISTImages("data/t10k-images-idx3-ubyte",  10000);
     Tensor test_labels  = loadMNISTLabels("data/t10k-labels-idx1-ubyte",  10000);
     std::cout << "Loaded." << std::endl;
+
+#ifdef USE_CUDA
+    // Switch to CUDA after loading, then move the data. Order matters: the
+    // Network must be built AFTER setDevice so its weights allocate on GPU.
+    Tensor::setDevice(Device::CUDA);
+    train_images = train_images.to(Device::CUDA);
+    train_labels = train_labels.to(Device::CUDA);
+    test_images  = test_images.to(Device::CUDA);
+    test_labels  = test_labels.to(Device::CUDA);
+#endif
 
     Network net;
     net.add(new Conv2D(1, 28, 28, 16, 3, 3));

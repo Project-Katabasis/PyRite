@@ -121,9 +121,9 @@ namespace ops {
     // scatterAdd, argmax, colSelect, reorder — no CUDA kernels yet, CPU only
     // `indices` must live on the same device as `target`/`source`.
     void scatterAdd(float* target, const int* indices, const float* source, int size, Device device) {
-        if (device != Device::CPU)
-            throw std::invalid_argument("ops::scatterAdd: no CUDA kernel yet (needs atomicAdd)");
-        cpu_ops::scatterAdd(target, indices, source, size);
+        if (device == Device::CPU) cpu_ops::scatterAdd(target, indices, source, size);
+        else cuda_ops::scatterAdd(target, indices, source, size);
+        
     }
 
     // CPU-only by design; Tensor::argmax() stages to host first.

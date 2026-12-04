@@ -138,6 +138,10 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void scatterAdd(float* target, const int* indices, const float* source, int size){
+        throw std::invalid_argument("scatterAdd not setup on CUDA");
+    }
+
     void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols) {
         int* d_indices;
         cudaMalloc(&d_indices, n_cols * sizeof(int));
