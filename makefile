@@ -6,6 +6,12 @@ NVCCFLAGS = -std=c++17 -O3 -Iinclude
 
 SRC = src/tensor.cpp
 
+# Every executable goes here (git-ignored). Tests land in $(BUILD_DIR)/tests/.
+BUILD_DIR = builds
+
+.PHONY: ops_test tensor_test dense_test relu_test softmaxCE_test dataloader_test \
+        kernel_test mnist_train mnist_train_cuda mnist_cnn mnist_cnn_cuda e2e clean
+
 CUDA_SRC = src/cuda/elementwise.cu src/cuda/matmul.cu src/cuda/conv_ops.cu \
            src/cuda/reductions.cu src/cuda/optimizers.cu src/ops/cudaOps.cu \
            src/memory/allocators/cudaAllocator.cu
@@ -22,51 +28,54 @@ COMMON_SRC = src/layers/dense.cpp src/layers/conv2d.cpp src/layers/maxpool2d.cpp
              src/network.cpp src/dataLoader.cpp examples/mnist.cpp \
              $(CORE_SRC)
 
+# Order-only prerequisite (after the |): the directory must exist, but its
+# timestamp changing never forces a rebuild.
+$(BUILD_DIR)/tests:
+	mkdir -p $@
+
 # ── Tests ─────────────────────────────────────────────────────────────────────
 # ops_test needs no Tensor/Storage — it drives ops:: on raw pointers.
-ops_test: tests/ops_test.cu $(CORE_SRC)
-	$(NVCC) $(NVCCFLAGS) -o tests/ops_test tests/ops_test.cu $(CORE_SRC)
+ops_test: tests/ops_test.cu $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(NVCC) $(NVCCFLAGS) -o $(BUILD_DIR)/tests/ops_test tests/ops_test.cu $(CORE_SRC)
 
-tensor_test: $(SRC) tests/tensor_test.cpp $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/tensor_test $(SRC) tests/tensor_test.cpp $(CORE_SRC)
+tensor_test: $(SRC) tests/tensor_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/tensor_test $(SRC) tests/tensor_test.cpp $(CORE_SRC)
 
-dense_test: $(SRC) src/layers/dense.cpp tests/dense_test.cpp $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/dense_test $(SRC) src/layers/dense.cpp tests/dense_test.cpp $(CORE_SRC)
+dense_test: $(SRC) src/layers/dense.cpp tests/dense_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/dense_test $(SRC) src/layers/dense.cpp tests/dense_test.cpp $(CORE_SRC)
 
-relu_test: $(SRC) src/activations/relu.cpp tests/relu_test.cpp $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/relu_test $(SRC) src/activations/relu.cpp tests/relu_test.cpp $(CORE_SRC)
+relu_test: $(SRC) src/activations/relu.cpp tests/relu_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/relu_test $(SRC) src/activations/relu.cpp tests/relu_test.cpp $(CORE_SRC)
 
-softmaxCE_test: $(SRC) src/loss/softmaxCrossEntropy.cpp tests/softmaxEntropy_test.cpp $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/softmaxCE_test $(SRC) src/loss/softmaxCrossEntropy.cpp tests/softmaxEntropy_test.cpp $(CORE_SRC)
+softmaxCE_test: $(SRC) src/loss/softmaxCrossEntropy.cpp tests/softmaxEntropy_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/softmaxCE_test $(SRC) src/loss/softmaxCrossEntropy.cpp tests/softmaxEntropy_test.cpp $(CORE_SRC)
 
-dataloader_test: $(SRC) src/dataLoader.cpp tests/dataloader_test.cpp $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/dataloader_test $(SRC) src/dataLoader.cpp tests/dataloader_test.cpp $(CORE_SRC)
+dataloader_test: $(SRC) src/dataLoader.cpp tests/dataloader_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/dataloader_test $(SRC) src/dataLoader.cpp tests/dataloader_test.cpp $(CORE_SRC)
 
-kernel_test: tests/kernel_test.cu $(SRC) $(CORE_SRC)
-	$(CXX) $(CXXFLAGS) -o tests/kernel_test tests/kernel_test.cu $(SRC) $(CORE_SRC)
+kernel_test: tests/kernel_test.cu $(SRC) $(CORE_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/kernel_test tests/kernel_test.cu $(SRC) $(CORE_SRC)
 
 # ── Examples ──────────────────────────────────────────────────────────────────
-mnist_train: examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
-	$(CXX) $(CXXFLAGS) -o mnist_train examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
+mnist_train: examples/mnist_train.cpp $(SRC) $(COMMON_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/mnist_train examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
 
-mnist_train_cuda: examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
-	$(NVCC) $(NVCCFLAGS) -DUSE_CUDA -o mnist_train_cuda examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
+mnist_train_cuda: examples/mnist_train.cpp $(SRC) $(COMMON_SRC) | $(BUILD_DIR)/tests
+	$(NVCC) $(NVCCFLAGS) -DUSE_CUDA -o $(BUILD_DIR)/mnist_train_cuda examples/mnist_train.cpp $(SRC) $(COMMON_SRC)
 
-mnist_cnn: examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
-	$(CXX) $(CXXFLAGS) -o mnist_cnn examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
+mnist_cnn: examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC) | $(BUILD_DIR)/tests
+	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/mnist_cnn examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
 
-mnist_cnn_cuda: examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
-	$(NVCC) $(NVCCFLAGS) -DUSE_CUDA -o mnist_cnn_cuda examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
+mnist_cnn_cuda: examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC) | $(BUILD_DIR)/tests
+	$(NVCC) $(NVCCFLAGS) -DUSE_CUDA -o $(BUILD_DIR)/mnist_cnn_cuda examples/mnist_cnn.cpp $(SRC) $(COMMON_SRC)
 
 # ── Convenience ───────────────────────────────────────────────────────────────
 # End-to-end: prove the ops agree, then train on both backends and compare.
 e2e: ops_test mnist_train mnist_train_cuda
-	./tests/ops_test
-	@echo "\n=== CPU ===" && ./mnist_train
-	@echo "\n=== CUDA ===" && ./mnist_train_cuda
+	./$(BUILD_DIR)/tests/ops_test
+	@echo "\n=== CPU ===" && ./$(BUILD_DIR)/mnist_train
+	@echo "\n=== CUDA ===" && ./$(BUILD_DIR)/mnist_train_cuda
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
 clean:
-	rm -f tests/ops_test tests/tensor_test tests/dense_test tests/relu_test \
-	      tests/softmaxCE_test tests/dataloader_test tests/kernel_test \
-	      mnist_train mnist_train_cuda mnist_cnn mnist_cnn_cuda
+	rm -rf $(BUILD_DIR)
