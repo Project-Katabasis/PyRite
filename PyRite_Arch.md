@@ -1,10 +1,12 @@
 # PyRite — Project Bible
 
-A PyTorch-style deep learning library written from scratch in C++ with Python bindings via pybind11.
+A neural network library written from scratch in C++17 with hand-written CUDA kernels. No cuBLAS, no cuDNN, no third-party tensor library. Every op has a CPU and a CUDA implementation, selected at runtime by the device the data lives on.
 GitHub: https://github.com/Rig09/PyRite
 
 **Paper title:** "Deep Learning From First Principles: Design, Mathematical Analysis, and C++ Implementation of PyRite"
 **Paper target:** Student workshop at a venue like NeurIPS, once GPU benchmarks are complete.
+
+The public-facing description (architecture diagram, op table, benchmarks, limitations) lives in [README.md](README.md). This file is the working state: decisions, conventions, what's next and the gotchas.
 
 ---
 
@@ -19,338 +21,144 @@ GitHub: https://github.com/Rig09/PyRite
 
 ## Project Vision
 
-One project, one paper. The full arc:
-- Phase 1: Core FC network (Tensor, Dense, ReLU, MSE, Network, SGD) — train XOR ✅
-- Phase 2: Batching, Adam, MNIST (in progress)
-- Phase 3: Convolutional (Conv2D, MaxPool, BatchNorm)
-- Phase 4: GPU acceleration (CUDA kernels, benchmark vs PyTorch)
-- Phase 5: Python bindings (pybind11, pip install pyrite)
+**End goal:** train a tiny LLM in PyRite, then serve inference from the same engine through Python bindings, so training and serving share one stack. Further out: target PTX directly through a compiler.
+
+The arc so far, and what's left:
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Core FC network: Tensor, Dense, ReLU, MSE, Network, SGD; XOR | Done |
+| 2 | Batching, Adam, MNIST MLP | Done (97.5% test accuracy) |
+| 3 | Conv2D, MaxPool2D, Flatten; MNIST CNN | Done (98.2%). BatchNorm not started. |
+| 4 | GPU: Storage/Allocator/Device, ops:: dispatch, CUDA kernels for every op, fusion | Done for float32. OpenMP and PyTorch benchmarks not started. |
+| 5 | Pre-transformer structure: strides, DAG network, batched matmul | Next |
+| 6 | Transformer ops: fp16/bf16, embedding gather, LayerNorm, GELU, batched softmax | After 5 |
+| 7 | Python bindings (pybind11), tiny LLM trained and served on PyRite | After 6 |
 
 ---
 
-## Current Status
+## Architecture
 
-**Phase 1 — Core FC Network ✅ COMPLETE**
-- [x] Tensor: all operations implemented
-- [x] Layer abstract base class
-- [x] ActivationFunction abstract base class (extends Layer)
-- [x] Loss abstract base class
-- [x] Optimizer abstract base class
-- [x] Dense layer (forward + backward)
-- [x] ReLU (forward + backward)
-- [x] MSE loss (forward + backward)
-- [x] Network (forward, backward, train, step, train_step)
-- [x] SGD optimizer
-- [x] XOR trained to convergence — single sample and batched both verified
-
-**Phase 2 — Real Training (IN PROGRESS)**
-- [x] Batching — tensors are `{features, batch_size}`, Dense backward averages gradients, bias broadcast added
-- [ ] Adam optimizer — next up
-- [ ] MNIST data loader + training
-
-**Phase 3 — Convolutional**
-- [ ] Tensor: reshape, im2col
-- [ ] Conv2D (im2col approach)
-- [ ] MaxPool
-- [ ] BatchNorm
-
-**Phase 4 — GPU**
-- [ ] OpenMP CPU parallelism
-- [ ] CUDA matMul kernel
-- [ ] CUDA conv kernel
-- [ ] Benchmarks vs PyTorch
-
-**Phase 5 — Python Bindings**
-- [ ] pybind11 setup
-- [ ] Expose Tensor, Network, optimizers
-- [ ] PyPI publish
-
----
-
-## Design Principles
-
-- Flat 1D `std::vector<float>` storage for all tensors — shape is metadata
-- Element `[i][j]` in a `{rows, cols}` tensor = `data[i * cols + j]`
-- `ActivationFunction` extends `Layer` — activations plug into Network as layers, no special casing
-- Optimizer accesses weights via `Layer::parameters()` returning `vector<pair<Tensor*, Tensor*>>` — no friend classes
-- matMul is strictly 2D — Conv2D handles im2col reshape before calling it
-- Batching: second tensor dimension is batch size. Existing matMul handles it automatically.
-- `new Dense(...)` pattern for heap allocation — Network holds `Layer*` pointers
-
----
-
-## File Structure
+Four layers. Each talks only to the one directly below it.
 
 ```
-PyRite/
-├── include/pyrite/
-│   ├── tensor.h
-│   ├── network.h
-│   ├── layers/
-│   │   ├── layer.h              ← abstract base: forward, backward, parameters
-│   │   └── dense.h
-│   ├── activations/
-│   │   ├── activationFunction.h ← extends Layer, implements parameters() returning {}
-│   │   └── relu.h
-│   ├── loss/
-│   │   ├── loss.h               ← abstract base
-│   │   └── mse.h
-│   └── optimizers/
-│       ├── optimizer.h          ← abstract base: step(vector<Layer*>&)
-│       ├── sgd.h
-│       └── adam.h               ← Phase 2
-├── src/
-│   ├── tensor.cpp
-│   ├── network.cpp
-│   ├── layers/dense.cpp
-│   ├── activations/relu.cpp
-│   ├── loss/mse.cpp
-│   └── optimizers/
-│       ├── sgd.cpp
-│       └── adam.cpp             ← Phase 2
-└── tests/
-    ├── tensor_test.cpp          ✅
-    ├── dense_test.cpp           ✅
-    ├── relu_test.cpp            ✅
-    ├── mse_test.cpp             ✅
-    └── xor_network_test.cpp     ✅ (batched XOR converges to [1,1,0,0])
+  Layers / losses / optimizers      speak Tensor only; never include ops.h
+              |
+  Tensor                            shape + DType + shared_ptr<Storage>; ONLY layer touching storage_
+              |
+  ops::                             raw pointers + semantic dims + Device; branches only
+              |
+  cpu_ops::  /  cuda_ops::          leaf implementations; cuda_ops derives launch geometry
+                     |
+              kernels               src/cuda/*.cu, declared in include/pyrite/cuda/kernels.cuh
 ```
 
----
+Supporting types:
 
-## Tensor Class
+- **Storage**: `void*` + `nbytes` + `Device` + `Allocator*`. Type-agnostic bytes, non-copyable, freed through its allocator.
+- **Allocator**: `allocate` / `deallocate` only. `CPUAllocator` (`malloc`), `CUDAAllocator` (`cudaMalloc`).
+- **`allocatorFor(Device)`**: the single Device→Allocator mapping. The seam for a future caching allocator.
+- **DType**: `Float32` and `Int32` work. `Float16`, `BFloat16` and `Int64` are in the enum only. `data_ptr<T>()` checks dtype at runtime and throws on mismatch; an unmapped `T` fails to compile.
 
-```cpp
-class Tensor {
-public:
-    std::vector<float> data;   // flat 1D storage
-    std::vector<int> shape;
-    bool requires_grad;
+### Rules (deliberate, keep them)
 
-    Tensor(std::vector<float> data, std::vector<int> shape, bool requires_grad = false);
-    Tensor(std::vector<float> data);   // infers 1D shape from data.size()
+1. Layers, losses and optimizers never include `ops.h`. `storage_` is private, so the compiler enforces it.
+2. `ops::` signatures carry semantic dimensions. Flat counts and grid/block shapes are computed inside `cuda_ops::`.
+3. All host↔device copies go through `ops::copy`. No raw `cudaMemcpy` outside `cuda_ops`. Hence `tensor.cpp` is plain C++.
+4. `Tensor::empty()` for outputs the op fully overwrites. `Tensor::zeros()` only for real zero needs: optimizer state, biases, accumulation targets (`col2im`, `scatterAdd`).
+5. Op outputs allocate on the operand's device, not the default.
+6. `Tensor::setDevice(Device)` sets the default for new allocations. Tensors remember their own device; ops follow the data. `.to(Device)` is the only thing that moves bytes.
 
-    static Tensor random(std::vector<int> shape, float min = 0.0f, float max = 1.0f);
-    static Tensor zeros(std::vector<int> shape);
-    static Tensor matAdd(Tensor a, Tensor b);
-    static Tensor matSub(Tensor a, Tensor b);
-    static Tensor matMul(Tensor a, Tensor b);         // strictly 2D
-    static Tensor scalarMul(Tensor tensor, float num);
-    static Tensor scalarAdd(Tensor tensor, float num);
-    static Tensor elementMul(Tensor a, Tensor b);
-    static Tensor transpose(Tensor tensor);
-    static Tensor sum(Tensor tensor);                 // returns {1} tensor, double accumulator
-    static Tensor funcApply(Tensor tensor, std::function<float(float)> func);
-    static Tensor broadcast(Tensor tensor, int cols); // repeats column across batch dim
-    static Tensor colSum(Tensor tensor);              // sums each row → {rows, 1}
-    static Tensor reshape(Tensor tensor, std::vector<int> newShape);  // Phase 3
-    static Tensor im2col(Tensor tensor, int kH, int kW, int stride);  // Phase 3
+### Adding an op
 
-    void print() const;
-    int size() const;
-};
-```
-
-All operations throw `std::invalid_argument` on shape mismatch (no cerr + dummy returns).
+Bottom-up, one layer per step: kernel (`src/cuda/*.cu` + `kernels.cuh`) → `cuda_ops::` (launch geometry) → `cpu_ops::` (reference) → `ops::` (dispatch only) → `Tensor::` (`empty()` on the operand's device, unwrap with `data_ptr<T>()`) → a `PAIR` line in `tests/ops_test.cu` → the layer, plus the new `.cpp` in the makefile's `COMMON_SRC`. The README walks through it with code.
 
 ---
 
-## Layer Base Class
+## Conventions
 
-```cpp
-class Layer {
-public:
-    virtual Tensor forward(Tensor input) = 0;
-    virtual Tensor backward(Tensor grad) = 0;
-    virtual std::vector<std::pair<Tensor*, Tensor*>> parameters() = 0;
-    virtual ~Layer() = default;
-};
-```
-
----
-
-## ActivationFunction Base Class
-
-```cpp
-class ActivationFunction : public Layer {
-public:
-    virtual Tensor forward(Tensor input) = 0;
-    virtual Tensor backward(Tensor grad) = 0;
-    virtual ~ActivationFunction() = default;
-    std::vector<std::pair<Tensor*, Tensor*>> parameters() override { return {}; }
-};
-```
-
-Extends Layer — activations have no learnable parameters, `parameters()` returns empty inline.
+- Row-major, contiguous, **no strides**. `shape` is a `std::vector<int>`; element `[i][j]` of `{rows, cols}` is at `i * cols + j`.
+- **Batch is the last dimension; each sample is a column.** Activations are `{features, N}`; Dense computes `W @ x + b`.
+- Conv/pool layers pass `{C*H*W, N}` between them. Inside Conv2D, `im2col` gives `{C*kH*kW, outH*outW*N}` and `permuteConvOut` converts the matmul output `{out_C, outH*outW*N}` to `{out_C*outH*outW, N}` (and back with `inverse = true`).
+- `softmax` / `softmaxCEColumns` are per column (per sample). `colSum` sums each row across the batch → `{rows, 1}`.
+- `ActivationFunction` extends `Layer`, so activations plug into `Network` as layers with empty `parameters()`.
+- Optimizers reach weights through `Layer::parameters()` → `vector<pair<Tensor* weight, Tensor* grad>>`. No friend classes.
+- Shape mismatches throw `std::invalid_argument`.
+- `new Dense(...)` pattern: `Network` holds `Layer*`.
 
 ---
 
-## Loss Base Class
+## Component Notes
 
-```cpp
-class Loss {
-public:
-    virtual Tensor forward(Tensor prediction, Tensor target) = 0;
-    virtual Tensor backward() = 0;
-    virtual ~Loss() = default;
-};
-```
+**Tensor** ([include/pyrite/tensor.h](include/pyrite/tensor.h)). Public: `shape`, `requires_grad` (unused; there is no autograd), `device()`, `dtype()`, `to()`, `data_ptr<T>()`, `reshape()` (shares storage), `at(i)`, `argmax()` (copies to host first), `print()`, `size()`. Factories: `empty`, `zeros` (Float32 only), `random` (on the default device). All ops are static: `Tensor::matMul(a, b)` and so on.
 
-`backward()` takes no args — loss caches prediction and target during forward.
+**Dense.** `W` is `{out, in}`, Xavier uniform `±sqrt(6 / (in + out))`; `b` is `{out, 1}`, zeros. Forward: `matAdd(matMul(W, x), broadcast(b, N))`. Backward: `dW = grad @ xᵀ`, `db = colSum(grad)`, returns `Wᵀ @ grad`. **No averaging in the layer:** the 1/N is already in the loss gradient.
 
----
+**Conv2D.** im2col → `W @ cols + broadcast(b)` → `permuteConvOut`. Backward: inverse permute → `dW = g @ colsᵀ`, `db = colSum(g)`, `col2im(Wᵀ @ g)`. `stride` and `pad` default to 1 and 0.
 
-## Optimizer Base Class
+**MaxPool2D.** Non-overlapping windows. Forward writes the winning flat input index per output into an `Int32` tensor; backward `scatterAdd`s the gradient into a zeroed input-shaped buffer (atomicAdd on CUDA).
 
-```cpp
-class Optimizer {
-public:
-    virtual void step(std::vector<Layer*>& layers) = 0;
-    virtual ~Optimizer() = default;
-};
-```
+**Flatten.** Zero-copy `reshape` to `{features, N}`; backward reshapes back.
 
----
+**ReLU.** `Tensor::relu` forward; `Tensor::reluBackward(cached_input, grad)`.
 
-## Dense Layer
+**SoftmaxCrossEntropy.** Forward calls the fused `softmaxCEColumns` with scale `-1/N`, then `sum`s the per-column partials. It caches the softmax output. Backward is `subScaled(softmax, target, 1/N)`.
+The kernel computes log-softmax as `x - max - log(sumexp)`, not `log(softmax(x))`. The old path gave `log(0) = -inf`, then `0 * -inf = nan` after about 10 epochs.
 
-- `W` shape: `{output_size, input_size}` — Xavier initialized: `sqrt(6 / (in + out))`
-- `b` shape: `{output_size, 1}`
-- `forward(x)`: validates `input.shape[0] == inputSize`, caches input, returns `matAdd(matMul(W, x), broadcast(b, batch_size))`
-- `backward(grad)`:
-  - `batch_size = input_cache.shape[1]`
-  - `dW = scalarMul(matMul(grad, transpose(input_cache)), 1.0f / batch_size)`
-  - `db = scalarMul(colSum(grad), 1.0f / batch_size)`
-  - returns `matMul(transpose(W), grad)`
-- `parameters()` returns `{{&W, &dW}, {&b, &db}}`
+**MSE.** `sum((y - ŷ)²) / n` and `2(ŷ - y) / n`, with `n = prediction.size()`. Not in any build target.
+
+**Adam.** Defaults lr 1e-3, β₁ 0.9, β₂ 0.999, ε 1e-8. `m` and `v` are lazily zero-initialized on each weight's device. Bias corrections `1/(1-βᵗ)` are computed once per step on the host. The single fused `adamStep` kernel replaced 14 tensor ops per parameter (MLP: 119 → 41 launches per batch).
+
+**SGD / SGDMomentum.** Unfused tensor ops. Not in any build target. SGDMomentum's state goes on the default device, not the weight's.
+
+**Network.** A linear chain. `forward` runs the layers in order. `backward` starts from `loss->backward()` and walks the layers in reverse. `step` calls `optimizer->step(layers)`. `trainEpochs` drives a `DataLoader` and records per-epoch loss.
+
+**DataLoader.** Holds the full dataset `{features, n_samples}`, shuffles indices per epoch, and batches with `colSelect`.
 
 ---
 
-## ReLU
+## Performance State
 
-- Extends ActivationFunction
-- Caches input for backward
-- `forward(x)` → `funcApply(x, v > 0 ? v : 0)`
-- `backward(grad)` → `elementMul(grad, mask)` where mask is 1 where cached input > 0
+Measured on an RTX 5070 under WSL2, batch 32. Accuracy is on the first 2,000 test images.
 
----
+- MLP 784-128-64-10, 15 epochs: CPU about 117 s, CUDA 32.3 s, 97.5%.
+- CNN, 10 epochs: CPU about 29.8 s per epoch (training only); CUDA 84.8 s total including per-epoch evaluation; 98.2%.
 
-## MSE Loss
+The workload is **launch-bound**: about 25–35 µs per op on WSL2. Every `cuda_ops::` wrapper calls `cudaDeviceSynchronize()` after its launch, so each op pays launch plus sync. Strategy so far: cut op count (fusion), not kernel speed. `matMul` uses `naiveMatMul`; `tiledMatMul` exists but isn't wired in.
 
-- `forward(y_hat, y)` → `scalarMul(sum(elementMul(diff, diff)), 1.0f / n)` where `diff = matSub(y_hat, y)`
-- `backward()` → `scalarMul(matSub(prediction_cache, target_cache), 2.0f / n)`
-- Caches: `prediction_cache`, `target_cache`, `int n = prediction.size()`
-- `n` naturally scales with batch size — no changes needed for batching
+Performance work to do when measured, not speculatively: caching allocator, CUDA graphs for inference, split-K or cuBLAS for skinny matmuls, bias-epilogue and transpose-flag fusions.
 
 ---
 
-## Network
+## Next Up (structural, before transformers)
 
-```cpp
-class Network {
-public:
-    Network();
-    void add(Layer* layer);
-    void set_loss(Loss* loss);
-    void set_optimizer(Optimizer* optimizer);
-    void set_epochs(int epochs);
-    Tensor forward(Tensor input);
-    void backward();
-    void step();
-    Tensor train(Tensor input, Tensor target);   // forward → loss.forward → backward → step, returns loss
-private:
-    std::vector<Layer*> layers;
-    Loss* loss;
-    Optimizer* optimizer;
-    int epochs;
-};
-```
+1. **Strides on Tensor.** Free transpose, views and slicing (a KV cache needs them), zero-copy numpy for the bindings. Do it early, because it touches every kernel's index math.
+2. **DAG Network + multi-input Layer.** Residual connections need gradients to sum at a junction. Today `forward` takes one tensor and `backward` is a strict reverse chain.
+3. **Batched matmul**, for multi-head attention.
 
-- `forward`: loops layers sequentially with `layers[i]->forward`
-- `backward`: starts with `loss->backward()`, loops layers in **reverse** with `int i` (NOT size_t — unsigned reverse loop wraps to huge number)
-- `step`: calls `optimizer->step(layers)`
-- `train`: orchestrates one full training step, returns loss tensor
+Then additive: fp16/bf16 kernels, integer embedding gather, LayerNorm, GELU, batched softmax.
 
 ---
 
-## SGD Optimizer
+## Testing State
 
-```cpp
-class SGD : public Optimizer {
-public:
-    SGD(float learningRate);
-    void step(std::vector<Layer*>& layers) override;
-private:
-    float lr;
-};
-```
-
-`step` loops layers, calls `parameters()` on each, applies `*weight = matSub(*weight, scalarMul(*grad, lr))`.
+- **`tests/ops_test.cu`** is the real suite. It compares `cpu_ops` against `cuda_ops` on raw pointers, with relative tolerance 1e-4: 35 checks across 24 ops. It exits non-zero on disagreement. It uses non-square shapes, a permute round trip, multi-step Adam, and a nan regression test (a logit of -120).
+- **Gaps to close:**
+  - The GPU half of the `scatterAdd` duplicate-index check is commented out. Uncomment it now that the kernel exists.
+  - `im2col` and `col2im` are untested. A `pad > 0` case would expose the CPU padding divergence.
+- `dense_test`, `relu_test`, `softmaxCE_test` and `dataloader_test` build but only print. They have no assertions.
+- `tensor_test` and `kernel_test` don't compile against the current Tensor API. `mse_test.cpp` and `xor_network_test.cpp` have no make targets. `run_tests.sh` is stale.
 
 ---
 
-## Batching Design
+## Known Limitations (short form; full list in README)
 
-- Tensor shape convention: `{features, batch_size}` for inputs, `{outputs, batch_size}` for predictions
-- matMul handles batching automatically — no changes to matMul
-- Dense forward: `broadcast(b, input.shape[1])` expands bias across batch
-- Dense backward: averages `dW` and `db` by dividing by `batch_size = input_cache.shape[1]`
-- MSE: `n = prediction.size()` naturally grows with batch — already correct
-- Training loop: pass whole batch as one tensor, one `network.train(batch_input, batch_target)` call per epoch
-- True SGD = batch_size 1, mini-batch GD = batch_size n — same code, different input
-
----
-
-## Upcoming: Adam Optimizer (Phase 2)
-
-Adam needs per-parameter moment vectors `m` and `v`, and a timestep `t`. Key math:
-- `m = β1*m + (1-β1)*grad`
-- `v = β2*v + (1-β2)*grad²`
-- `m_hat = m / (1 - β1^t)`, `v_hat = v / (1 - β2^t)`
-- `w = w - lr * m_hat / (sqrt(v_hat) + ε)`
-
-Defaults: `β1=0.9`, `β2=0.999`, `ε=1e-8`, `lr=0.001`
-
-Reference: "Adam: A Method for Stochastic Optimization" (Kingma & Ba, 2014)
-
----
-
-## Upcoming: MNIST (Phase 2)
-
-- Load binary MNIST files in C++ (fixed format: magic number, count, rows, cols, then raw bytes)
-- Normalize pixel values: divide by 255.0f
-- Input shape: `{784, batch_size}` (28×28 flattened)
-- Output shape: `{10, batch_size}` (one-hot or softmax)
-- Will need Softmax activation and cross-entropy loss
-
----
-
-## Conv2D Design (Phase 3)
-
-- im2col approach: reshape input patches into columns, then matMul with weight matrix
-- `Tensor::im2col` handles patch extraction → produces 2D matrix
-- `Tensor::matMul` unchanged — Conv2D feeds it the right shapes
-- `Tensor::reshape` converts output back
-
----
-
-## GPU Acceleration (Phase 4)
-
-- OpenMP for CPU parallelism first (`-fopenmp` flag)
-- CUDA kernels for matMul and conv operations
-- Benchmark against PyTorch on equivalent tasks
-- Results go in the paper
-
----
-
-## Python Bindings (Phase 5)
-
-Via pybind11:
-```python
-import pyrite
-net = pyrite.Network()
-net.add(pyrite.Dense(2, 4))
-```
+- `ops::argmax` and `ops::reorder` are CPU-only (throw on CUDA).
+- `cpu_ops::im2col` doesn't zero padded positions; CUDA does.
+- `funcApply` is CPU-only by design.
+- `Tensor::im2col`, `col2im` and `reorder` allocate on the default device, not the operand's (rule 5 exceptions).
+- No CUDA error checking anywhere.
+- No autograd; matMul is 2D only; transpose copies.
 
 ---
 
@@ -365,6 +173,8 @@ Sections planned:
 6. Discussion (to write)
 7. Conclusion (to write)
 
+Since this outline was written, the implementation section has grown to include the four-layer architecture, Storage/Allocator, and fusion (Adam, softmax-CE). Experiments now have MLP and CNN results on both backends.
+
 ---
 
 ## Known Gotchas
@@ -376,3 +186,9 @@ Sections planned:
 - `new Dense(2, 4)` not `Dense::Dense(2,4)*` — `new` allocates, calls constructor, returns pointer
 - Makefile recipe lines must use tabs not spaces
 - WSL git push requires PAT or re-authenticating via VS Code command palette
+- **Call `Tensor::setDevice(CUDA)` before building the Network.** Weights allocate on the default device at construction time.
+- `Tensor::zeros()` is Float32 only. Integer tensors come from `empty(..., DType::Int32)` and get filled by a kernel.
+- `data_ptr<float>()` on an Int32 tensor throws. That's the dtype check working, not a bug.
+- Square test shapes hide swapped row/column strides. Always test non-square.
+- Never compute `log(softmax(x))`. Use the fused log-sum-exp form.
+- Every target builds with `nvcc` (`CXX = nvcc`), so even the CPU binaries need the CUDA toolkit. `-DUSE_CUDA` only flips the examples' device; the library always has both backends.
