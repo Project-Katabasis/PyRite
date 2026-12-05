@@ -19,7 +19,7 @@ Tensor Conv2D::forward(Tensor input){
     int outH = (in_H + 2*pad - kH) / stride + 1;
     int outW = (in_W + 2*pad - kW) / stride + 1;
     int N = input.shape[1];
-    std::vector<float> reordered(out_C * outH * outW * N);
+/*     std::vector<float> reordered(out_C * outH * outW * N);
     for(int c = 0; c < out_C; c++)
         for(int n = 0; n < N; n++)
             for(int ph = 0; ph < outH; ph++)
@@ -28,7 +28,8 @@ Tensor Conv2D::forward(Tensor input){
                     int dst = (c * outH*outW + ph*outW + pw) * N + n;
                     reordered[dst] = matmul_out.at(src);
                 }
-    return Tensor(reordered, {out_C * outH * outW, N});
+    return Tensor(reordered, {out_C * outH * outW, N}); */
+    return Tensor::permuteConvOut(matmul_out, out_C, outH, outW, N, false);
 }
 
 Tensor Conv2D::backward(Tensor grad){
@@ -37,16 +38,7 @@ Tensor Conv2D::backward(Tensor grad){
     int N = grad.shape[1];
 
     // reverse reorder: {out_C*outH*outW, N} → {out_C, outH*outW*N}
-    std::vector<float> reordered(out_C * outH * outW * N);
-    for(int c = 0; c < out_C; c++)
-        for(int n = 0; n < N; n++)
-            for(int ph = 0; ph < outH; ph++)
-                for(int pw = 0; pw < outW; pw++){
-                    int src = (c * outH*outW + ph*outW + pw) * N + n;
-                    int dst = c * (outH*outW*N) + n*outH*outW + ph*outW + pw;
-                    reordered[dst] = grad.at(src);
-                }
-    Tensor grad_reordered(reordered, {out_C, outH*outW*N});
+    Tensor grad_reordered = Tensor::permuteConvOut(grad, out_C, outH, outW, N, true);
 
     dW = Tensor::matMul(grad_reordered, Tensor::transpose(im2col_cache));
     db = Tensor::colSum(grad_reordered);

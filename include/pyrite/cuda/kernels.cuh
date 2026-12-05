@@ -15,8 +15,10 @@ __global__ void transposeKernel(float *c, float *a, int rows, int cols, int size
 __global__ void broadcastKernel(float *c, float *a, int outCols, int size);
 __global__ void sqrtKernel(float *c, const float *a, int size);
 __global__ void logKernel(float *c, const float *a, int size);
+__global__ void subScaledKernel(float *c, const float *a, const float *b, float scale, int size);
+__global__ void addScaledKernel(float *c, const float *a, const float *b, float scale, int size);
 
-
+__global__ void scatterAddKernel(float *c, const int* indices, const float* source, int size);
 
 //matMul
 __global__ void naiveMatMul(float *C, const float *A, const float *B, int m, int n, int k);
@@ -47,9 +49,15 @@ __global__ void col2imKernel(
     int out_size
 );
 
+__global__ void maxPoolKernel(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N, int size);
+__global__ void permuteConvOutKernel(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, int size);
+
 __global__ void naiveColSum(float* out, const float* in, int rows, int cols);
 
 __global__ void naiveSoftmax(float* out, const float* in, int rows, int cols);
+
+__global__ void softmaxCEColumnsKernel(float* partials, float* softmaxOut, const float* pred,
+                                       const float* target, int rows, int cols, float scale);
 
 __global__ void naiveColSelect(float* out, const float* in, const int* indices, int n_rows, int n_cols_in, int batch_size);
 

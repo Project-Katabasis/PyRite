@@ -4,6 +4,7 @@
 #include <functional>   // std::function
 #include <limits>       // std::numeric_limits
 #include <cstring>
+#include <stdexcept>
 
 namespace cpu_ops{
 
@@ -46,6 +47,19 @@ namespace cpu_ops{
             out[i] = in[i] + scalar;
         }
     }
+
+    void subScaled(float* out, const float* a, const float* b, float scale, int size){
+        for(int i = 0; i < size; i++){
+            out[i] = (a[i] - b[i]) * scale;
+        }
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size){
+        for(int i = 0; i < size; i++){
+            out[i] = (a[i] + b[i]) * scale;
+        }
+    }
+
     void elementMul(float* C, const float* A, const float* B, int size){
         for(int i = 0; i < size; i++){
             C[i] = A[i] * B[i];
@@ -227,6 +241,34 @@ namespace cpu_ops{
         }    
     }
 
+    // Column-wise softmax + cross-entropy in one pass.
+    // Writes the full softmax matrix (backward() needs it) and one scaled
+    // loss contribution per column. log-softmax is computed as
+    // (x - max - log(sumexp)) rather than log(softmax(x)): sumexp always
+    // contains exp(0)=1 from the max element, so log(sumexp) is finite and
+    // we never take the log of a probability that underflowed to zero.
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred,
+                          const float* target, int rows, int cols, float scale){
+        for (int j = 0; j < cols; j++) {
+            float m = pred[j];                                  // pred[0 * cols + j]
+            for (int i = 1; i < rows; i++)
+                m = fmaxf(m, pred[i * cols + j]);
+
+            float denom = 0.0f;
+            for (int i = 0; i < rows; i++)
+                denom += expf(pred[i * cols + j] - m);
+
+            float logDenom = logf(denom);
+            float acc = 0.0f;
+            for (int i = 0; i < rows; i++) {
+                int k = i * cols + j;
+                softmaxOut[k] = expf(pred[k] - m) / denom;
+                acc += target[k] * (pred[k] - m - logDenom);    // target * log-softmax
+            }
+            partials[j] = acc * scale;
+        }
+    }
+
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
         for (int i = 0; i < size; i++) {
             float g = grad[i];
@@ -235,6 +277,54 @@ namespace cpu_ops{
             float mHat = m[i] * mCorr;                   // adam.cpp:32
             float vHat = v[i] * vCorr;                   // adam.cpp:33
             w[i] -= lr * (mHat / (sqrtf(vHat) + eps));   // adam.cpp:35-37
+        }
+    }
+    
+    // Rearranges the conv matmul result between two layouts of the same data:
+    //   layout A = [out_C, outH*outW*N]   (what W @ im2col produces)
+    //   layout B = [out_C*outH*outW, N]   (what the next layer expects)
+    // inverse == false : A -> B (forward)
+    // inverse == true  : B -> A (backward)
+    // Non-overlapping max pooling. Two outputs: the pooled values, and the
+    // flat input index that won each window (backward routes the gradient there).
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W,
+                 int kH, int kW, int poolH, int poolW, int N){
+        for(int batch = 0; batch < N; batch++){
+            for(int c = 0; c < in_C; c++){
+                for(int ph = 0; ph < poolH; ph++){
+                    for(int pw = 0; pw < poolW; pw++){
+                        float max_val = std::numeric_limits<float>::lowest();
+                        int max_idx = -1;
+                        for(int kh = 0; kh < kH; kh++){
+                            for(int kw = 0; kw < kW; kw++){
+                                int in_idx = (c * in_H * in_W + (ph * kH + kh) * in_W + (pw * kW + kw)) * N + batch;
+                                if(in[in_idx] > max_val){
+                                    max_val = in[in_idx];
+                                    max_idx = in_idx;
+                                }
+                            }
+                        }
+                        int out_idx = (c * poolH * poolW + ph * poolW + pw) * N + batch;
+                        out[out_idx] = max_val;
+                        argmaxOut[out_idx] = max_idx;
+                    }
+                }
+            }
+        }
+    }
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse){
+        for(int c = 0; c < out_C; c++){
+            for(int n = 0; n < N; n++){
+                for(int ph = 0; ph < outH; ph++){
+                    for(int pw = 0; pw < outW; pw++){
+                        int a = c * (outH*outW*N) + n * outH*outW + ph * outW + pw;
+                        int b = (c * outH*outW + ph*outW + pw) * N + n;
+                        if (inverse) out[a] = in[b];
+                        else         out[b] = in[a];
+                    }
+                }
+            }
         }
     }
 }

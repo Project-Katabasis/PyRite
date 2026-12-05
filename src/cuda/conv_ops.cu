@@ -118,3 +118,59 @@ __global__ void col2imKernel(float* grad_input, const float* cols, int in_C, int
 
     }
 }
+
+__global__ void maxPoolKernel(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= size) return;
+
+    int pooled = poolH * poolW;
+    int batch  = i % N;
+    int row    = i / N;                  // = c*pooled + ph*poolW + pw
+    int c      = row / pooled;
+    int rem    = row % pooled;
+    int ph     = rem / poolW;
+    int pw     = rem % poolW;
+
+    float max_val = -INFINITY;           // NOT numeric_limits<float>::lowest()
+    int   max_idx = -1;
+    int   base    = c * in_H * in_W;     // loop-invariant, hoisted
+
+    for (int kh = 0; kh < kH; kh++) {
+        int ih = ph * kH + kh;
+        for (int kw = 0; kw < kW; kw++) {
+            int iw = pw * kW + kw;
+            int in_idx = (base + ih * in_W + iw) * N + batch;
+            float v = in[in_idx];
+            if (v > max_val) { max_val = v; max_idx = in_idx; }
+        }
+    }
+    out[i]       = max_val;
+    argmaxOut[i] = max_idx;
+}
+
+__global__ void permuteConvOutKernel(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= size) return;
+
+    int spatial = outH * outW;
+
+    if (!inverse) {
+        // i indexes B; recover (c, n, ph, pw) from it, then build the A index
+        int n   = i % N;
+        int row = i / N;                 // = c*spatial + ph*outW + pw
+        int c   = row / spatial;
+        int rem = row % spatial;
+        int ph  = rem / outW;
+        int pw  = rem % outW;
+        out[i] = in[c * (spatial * N) + n * spatial + ph * outW + pw];
+    } else {
+        // i indexes A; recover (c, n, ph, pw) from it, then build the B index
+        int c   = i / (spatial * N);
+        int rem = i % (spatial * N);
+        int n   = rem / spatial;
+        int p   = rem % spatial;
+        int ph  = p / outW;
+        int pw  = p % outW;
+        out[i] = in[(c * spatial + ph * outW + pw) * N + n];
+    }
+}

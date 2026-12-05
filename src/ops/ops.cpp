@@ -41,6 +41,16 @@ namespace ops {
         else cuda_ops::scalarAdd(out, in, scalar, size);
     }
 
+    void subScaled(float* out, const float* a, const float* b, float scale, int size, Device device){
+        if (device == Device::CPU) cpu_ops::subScaled(out, a, b, scale, size);
+        else cuda_ops::subScaled(out, a, b, scale, size);
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size, Device device){
+        if (device == Device::CPU) cpu_ops::addScaled(out, a, b, scale, size);
+        else cuda_ops::addScaled(out, a, b, scale, size);
+    }
+
     void elementMul(float* C, const float* A, const float* B, int size, Device device) {
         if (device == Device::CPU) cpu_ops::elementMul(C, A, B, size);
         else cuda_ops::elementMul(C, A, B, size);
@@ -111,9 +121,9 @@ namespace ops {
     // scatterAdd, argmax, colSelect, reorder — no CUDA kernels yet, CPU only
     // `indices` must live on the same device as `target`/`source`.
     void scatterAdd(float* target, const int* indices, const float* source, int size, Device device) {
-        if (device != Device::CPU)
-            throw std::invalid_argument("ops::scatterAdd: no CUDA kernel yet (needs atomicAdd)");
-        cpu_ops::scatterAdd(target, indices, source, size);
+        if (device == Device::CPU) cpu_ops::scatterAdd(target, indices, source, size);
+        else cuda_ops::scatterAdd(target, indices, source, size);
+        
     }
 
     // CPU-only by design; Tensor::argmax() stages to host first.
@@ -140,6 +150,28 @@ namespace ops {
             cpu_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
         else
             cuda_ops::adamStep(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+    }
+
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale, Device device){
+        if (device == Device::CPU)
+            cpu_ops::softmaxCEColumns(partials, softmaxOut, pred, target, rows, cols, scale);
+        else
+            cuda_ops::softmaxCEColumns(partials, softmaxOut, pred, target, rows, cols, scale);
+    }
+    
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W,
+                 int kH, int kW, int poolH, int poolW, int N, Device device){
+        if (device == Device::CPU)
+            cpu_ops::maxPool(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N);
+        else
+            cuda_ops::maxPool(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N);
+    }
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, Device device){
+        if (device == Device::CPU)
+            cpu_ops::permuteConvOut(out, in, out_C, outH, outW, N, inverse);
+        else
+            cuda_ops::permuteConvOut(out, in, out_C, outH, outW, N, inverse);
     }
 
 }

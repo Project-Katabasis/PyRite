@@ -16,6 +16,8 @@ namespace ops {
     // ── Elementwise operations ────────────────────────────────────────────────
     void scalarMul(float* out, const float* in, float scalar, int size, Device device);
     void scalarAdd(float* out, const float* in, float scalar, int size, Device device);
+    void subScaled(float* out, const float* a, const float* b, float scale, int size, Device device);
+    void addScaled(float* out, const float* a, const float* b, float scale, int size, Device device);
     void elementMul(float* C, const float* A, const float* B, int size, Device device);
     void elementDiv(float* C, const float* A, const float* B, int size, Device device);
     void sqrtElm(float* out, const float* in, int size, Device device);
@@ -50,5 +52,8 @@ namespace ops {
 
     // ── Optimizer ──────────────────────────────────────────────────────────────────
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size, Device device);
-    
-}
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred, const float* target, int rows, int cols, float scale, Device device);
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, Device device);
+
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N, Device device);
+}   

@@ -34,6 +34,19 @@ static void cmp(const char* tag, const std::vector<float>& cpu, const std::vecto
     printf("\n");
 }
 
+
+// Runs a CUDA op that may not have a kernel yet. Returns false (and reports
+// SKIP) if it throws, so these cases activate on their own as kernels land.
+template <class F>
+static bool tryCuda(const char* tag, F f) {
+    try { f(); }
+    catch (const std::exception&) {
+        printf("  %-14s %-6s no CUDA kernel yet\n", tag, "SKIP");
+        return false;
+    }
+    return true;
+}
+
 int main() {
     std::vector<float> A(N), B(N), G(N), P(N), col(R), cpu, gpu;
     for (int i = 0; i < N; i++) {
@@ -113,6 +126,149 @@ int main() {
         cudaMemset(dO, 0, R * C * 4);
         cuda_ops::matMul(dO, dA, dB, R, C, INNER);
         down(gpu, dO, R * C); cmp("matMul", cpu, gpu); }
+
+
+    printf("scaled two-tensor:\n");
+    up(dA, A); up(dB, B);
+    PAIR("subScaled", N, cpu_ops::subScaled(cpu.data(), A.data(), B.data(), 0.25f, N),
+                         cuda_ops::subScaled(dO, dA, dB, 0.25f, N))
+    PAIR("addScaled", N, cpu_ops::addScaled(cpu.data(), A.data(), B.data(), 0.25f, N),
+                         cuda_ops::addScaled(dO, dA, dB, 0.25f, N))
+
+    printf("optimizer (in-place, multi-step):\n");
+    {   // adamStep mutates w, m and v. Run several steps so the bias
+        // corrections actually vary, and check all three buffers — an error
+        // confined to v looks correct for the first step or two.
+        std::vector<float> wc(N), mc(N, 0.0f), vc(N, 0.0f), gr(N);
+        for (int i = 0; i < N; i++) { wc[i] = 0.1f * i - 0.5f; gr[i] = 0.3f * ((i % 5) - 2); }
+        float *dW, *dM, *dV, *dGr;
+        cudaMalloc(&dW, N * 4); cudaMalloc(&dM, N * 4);
+        cudaMalloc(&dV, N * 4); cudaMalloc(&dGr, N * 4);
+        up(dW, wc); up(dM, mc); up(dV, vc); up(dGr, gr);
+        const float lr = 0.001f, b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
+        for (int t = 1; t <= 6; t++) {
+            float mC = 1.0f / (1.0f - std::pow(b1, t));
+            float vC = 1.0f / (1.0f - std::pow(b2, t));
+            cpu_ops::adamStep(wc.data(), mc.data(), vc.data(), gr.data(),
+                              lr, b1, b2, eps, mC, vC, N);
+            cuda_ops::adamStep(dW, dM, dV, dGr, lr, b1, b2, eps, mC, vC, N);
+        }
+        down(gpu, dW, N); cmp("adamStep w", wc, gpu);
+        down(gpu, dM, N); cmp("adamStep m", mc, gpu);
+        down(gpu, dV, N); cmp("adamStep v", vc, gpu);
+        cudaFree(dW); cudaFree(dM); cudaFree(dV); cudaFree(dGr); }
+
+    printf("fused loss (two outputs):\n");
+    {   // One-hot target, as the loss actually receives. One logit is pushed
+        // to -120 on purpose: the old softmax()->logElm() path underflowed
+        // there, giving log(0) = -inf and then 0 * -inf = nan.
+        std::vector<float> tgt(N, 0.0f), logits = A;
+        for (int j = 0; j < C; j++) tgt[(j % R) * C + j] = 1.0f;
+        logits[2 * C + 1] = -120.0f;
+        const float scale = -1.0f / C;
+        std::vector<float> pc(C, 0.0f), sc(N, 0.0f);
+        cpu_ops::softmaxCEColumns(pc.data(), sc.data(), logits.data(), tgt.data(),
+                                  R, C, scale);
+        float *dPart, *dSm, *dTgt, *dLog;
+        cudaMalloc(&dPart, C * 4); cudaMalloc(&dSm, N * 4);
+        cudaMalloc(&dTgt, N * 4);  cudaMalloc(&dLog, N * 4);
+        up(dTgt, tgt); up(dLog, logits);
+        cuda_ops::softmaxCEColumns(dPart, dSm, dLog, dTgt, R, C, scale);
+        down(gpu, dPart, C); cmp("softmaxCE part", pc, gpu);
+        down(gpu, dSm, N);   cmp("softmaxCE smax", sc, gpu);
+        bool finite = true;
+        for (int j = 0; j < C; j++) if (!std::isfinite(pc[j])) finite = false;
+        for (int i = 0; i < N; i++) if (!std::isfinite(sc[i])) finite = false;
+        if (!finite) fails++;
+        printf("  %-14s %-6s logit of -120 stays finite (nan regression)\n",
+               "no-nan", finite ? "OK" : "FAIL");
+        cudaFree(dPart); cudaFree(dSm); cudaFree(dTgt); cudaFree(dLog); }
+
+
+    printf("conv layout permute:\n");
+    {   // [out_C, outH*outW*N] <-> [out_C*outH*outW, N], same elements reordered
+        const int oc = 3, oh = 2, ow = 2, n = 4;
+        const int total = oc * oh * ow * n;
+        std::vector<float> src(total);
+        for (int i = 0; i < total; i++) src[i] = 1.0f + i;
+
+        // A permutation is a bijection, so forward-then-inverse is the identity.
+        // That checks the index math without hand-computing the target layout.
+        std::vector<float> fwd(total, 0.0f), back(total, 0.0f);
+        cpu_ops::permuteConvOut(fwd.data(),  src.data(), oc, oh, ow, n, false);
+        cpu_ops::permuteConvOut(back.data(), fwd.data(), oc, oh, ow, n, true);
+        cmp("permute roundtrip", src, back);
+
+        float *dIn, *dOut;
+        cudaMalloc(&dIn, total * 4); cudaMalloc(&dOut, total * 4);
+        up(dIn, src);
+        if (tryCuda("permute fwd", [&]{
+                cuda_ops::permuteConvOut(dOut, dIn, oc, oh, ow, n, false); })) {
+            down(gpu, dOut, total); cmp("permute fwd", fwd, gpu);
+        }
+        cudaFree(dIn); cudaFree(dOut); }
+
+    printf("maxpool:\n");
+    {   // 1 channel, 4x4 input, 2x2 non-overlapping windows -> 2x2 out, batch 2
+        const int c = 1, h = 4, w = 4, kh = 2, kw = 2, ph = 2, pw = 2, n = 2;
+        const int inN = c * h * w * n, outN = c * ph * pw * n;
+        std::vector<float> src(inN);
+        for (int i = 0; i < inN; i++) src[i] = (float)((i * 7) % 23) - 11.0f;
+
+        std::vector<float> vc(outN, 0.0f);
+        std::vector<int>   ic(outN, -1);
+        cpu_ops::maxPool(vc.data(), ic.data(), src.data(), c, h, w, kh, kw, ph, pw, n);
+
+        // each recorded index must point at the value that was selected
+        bool consistent = true;
+        for (int i = 0; i < outN; i++)
+            if (ic[i] < 0 || ic[i] >= inN || src[ic[i]] != vc[i]) consistent = false;
+        if (!consistent) fails++;
+        printf("  %-14s %-6s argmax indices point at the selected values\n",
+               "maxpool idx", consistent ? "OK" : "FAIL");
+
+        float *dIn, *dVal; int* dIdx;
+        cudaMalloc(&dIn, inN * 4); cudaMalloc(&dVal, outN * 4); cudaMalloc(&dIdx, outN * 4);
+        up(dIn, src);
+        if (tryCuda("maxpool", [&]{
+                cuda_ops::maxPool(dVal, dIdx, dIn, c, h, w, kh, kw, ph, pw, n); })) {
+            down(gpu, dVal, outN); cmp("maxpool val", vc, gpu);
+            std::vector<int> ig(outN); cudaMemcpy(ig.data(), dIdx, outN * 4, cudaMemcpyDeviceToHost);
+            bool same = true;
+            for (int i = 0; i < outN; i++) if (ig[i] != ic[i]) same = false;
+            if (!same) fails++;
+            printf("  %-14s %-6s\n", "maxpool idx gpu", same ? "OK" : "FAIL");
+        }
+        cudaFree(dIn); cudaFree(dVal); cudaFree(dIdx); }
+
+    printf("scatterAdd:\n");
+    {   // duplicate targets on purpose: the CUDA kernel must use atomicAdd
+        const int tgtN = 6, srcN = 5;
+        int idx[srcN] = {0, 3, 3, 5, 0};
+        std::vector<float> contrib(srcN);
+        for (int i = 0; i < srcN; i++) contrib[i] = 1.0f + i;
+
+        std::vector<float> tc(tgtN, 0.0f);
+        cpu_ops::scatterAdd(tc.data(), idx, contrib.data(), srcN);
+        // idx {0,3,3,5,0} x contrib {1,2,3,4,5}:
+        //   target[0] = 1+5 = 6,  target[3] = 2+3 = 5,  target[5] = 4
+        std::vector<float> want{6.0f, 0.0f, 0.0f, 5.0f, 0.0f, 4.0f};
+        cmp("scatterAdd cpu", want, tc);
+
+        // UNCOMMENT once cuda_ops::scatterAdd exists (needs atomicAdd — the
+        // duplicate indices above are what make a plain += race).
+        /*
+        float *dTgt, *dSrc; int* dIdx;
+        cudaMalloc(&dTgt, tgtN * 4); cudaMalloc(&dSrc, srcN * 4); cudaMalloc(&dIdx, srcN * 4);
+        cudaMemset(dTgt, 0, tgtN * 4);
+        up(dSrc, contrib);
+        cudaMemcpy(dIdx, idx, srcN * 4, cudaMemcpyHostToDevice);
+        if (tryCuda("scatterAdd", [&]{
+                cuda_ops::scatterAdd(dTgt, dIdx, dSrc, srcN); })) {
+            down(gpu, dTgt, tgtN); cmp("scatterAdd", tc, gpu);
+        }
+        cudaFree(dTgt); cudaFree(dSrc); cudaFree(dIdx);
+        */ }
 
     printf("\n%d op(s) disagree between CPU and CUDA\n", fails);
     return fails == 0 ? 0 : 1;

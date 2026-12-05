@@ -109,8 +109,8 @@ namespace cuda_ops {
     }
 
     void matSub(float* C, const float* A, const float* B, int size) {
-    elementwiseSub<<<blocks(size), 256>>>(C, A, B, size);
-    cudaDeviceSynchronize();
+        elementwiseSub<<<blocks(size), 256>>>(C, A, B, size);
+        cudaDeviceSynchronize();
     }
 
     void scalarMul(float* out, const float* in, float scalar, int size) {
@@ -123,8 +123,23 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void subScaled(float* out, const float* a, const float* b, float scale, int size){
+        subScaledKernel<<<blocks(size), 256>>>(out, a, b, scale, size);
+        cudaDeviceSynchronize();
+    }
+
+    void addScaled(float* out, const float* a, const float* b, float scale, int size){
+        addScaledKernel<<<blocks(size), 256>>>(out, a, b, scale, size);
+        cudaDeviceSynchronize();
+    }
+
     void elementDiv(float* C, const float* A, const float* B, int size) {
         elementwiseDiv<<<blocks(size), 256>>>(C, A, B, size);
+        cudaDeviceSynchronize();
+    }
+
+    void scatterAdd(float* target, const int* indices, const float* source, int size){
+        scatterAddKernel<<<blocks(size), 256>>>(target, indices, source, size);
         cudaDeviceSynchronize();
     }
 
@@ -140,8 +155,26 @@ namespace cuda_ops {
         cudaFree(d_indices);
     }
 
+    void softmaxCEColumns(float* partials, float* softmaxOut, const float* pred,
+                          const float* target, int rows, int cols, float scale){
+        softmaxCEColumnsKernel<<<blocks(cols), 256>>>(partials, softmaxOut, pred, target,
+                                                      rows, cols, scale);
+        cudaDeviceSynchronize();
+    }
+
     void adamStep(float* w, float* m, float* v, const float* grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr, int size){
         adamStepKernel<<<blocks(size), 256>>>(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
+        cudaDeviceSynchronize();
+    }
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N){
+        int size = in_C * poolH * poolW * N;
+        maxPoolKernel<<<blocks(size), 256>>>(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N, size);
+        cudaDeviceSynchronize();
+    }
+
+    void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse){
+        int size = out_C * outH * outW * N;
+        permuteConvOutKernel<<<blocks(size), 256>>>(out, in, out_C, outH, outW, N, inverse, size);
         cudaDeviceSynchronize();
     }
 
