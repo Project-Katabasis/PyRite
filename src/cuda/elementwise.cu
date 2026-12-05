@@ -102,3 +102,10 @@ __global__ void logKernel(float *c, const float *a, int size){
         c[i] = log(a[i]);
     }
 }
+
+__global__ void scatterAddKernel(float *c, const int* indices, const float* source, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if(i < size){
+        atomicAdd(&c[indices[i]], source[i]);
+    }
+}

@@ -18,7 +18,7 @@ __global__ void logKernel(float *c, const float *a, int size);
 __global__ void subScaledKernel(float *c, const float *a, const float *b, float scale, int size);
 __global__ void addScaledKernel(float *c, const float *a, const float *b, float scale, int size);
 
-
+__global__ void scatterAddKernel(float *c, const int* indices, const float* source, int size);
 
 //matMul
 __global__ void naiveMatMul(float *C, const float *A, const float *B, int m, int n, int k);
@@ -48,6 +48,9 @@ __global__ void col2imKernel(
     int col_len, int n_cols,
     int out_size
 );
+
+__global__ void maxPoolKernel(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N, int size);
+__global__ void permuteConvOutKernel(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse, int size);
 
 __global__ void naiveColSum(float* out, const float* in, int rows, int cols);
 

@@ -109,8 +109,8 @@ namespace cuda_ops {
     }
 
     void matSub(float* C, const float* A, const float* B, int size) {
-    elementwiseSub<<<blocks(size), 256>>>(C, A, B, size);
-    cudaDeviceSynchronize();
+        elementwiseSub<<<blocks(size), 256>>>(C, A, B, size);
+        cudaDeviceSynchronize();
     }
 
     void scalarMul(float* out, const float* in, float scalar, int size) {
@@ -139,7 +139,8 @@ namespace cuda_ops {
     }
 
     void scatterAdd(float* target, const int* indices, const float* source, int size){
-        throw std::invalid_argument("scatterAdd not setup on CUDA");
+        scatterAddKernel<<<blocks(size), 256>>>(target, indices, source, size);
+        cudaDeviceSynchronize();
     }
 
     void colSelect(float* out, const float* in, int rows, int in_cols, const int* indices, int n_cols) {
@@ -165,13 +166,16 @@ namespace cuda_ops {
         adamStepKernel<<<blocks(size), 256>>>(w, m, v, grad, lr, b1, b2, eps, mCorr, vCorr, size);
         cudaDeviceSynchronize();
     }
-    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W,
-                 int kH, int kW, int poolH, int poolW, int N){
-        throw std::invalid_argument("maxPool not setup on CUDA");
+    void maxPool(float* out, int* argmaxOut, const float* in, int in_C, int in_H, int in_W, int kH, int kW, int poolH, int poolW, int N){
+        int size = in_C * poolH * poolW * N;
+        maxPoolKernel<<<blocks(size), 256>>>(out, argmaxOut, in, in_C, in_H, in_W, kH, kW, poolH, poolW, N, size);
+        cudaDeviceSynchronize();
     }
 
     void permuteConvOut(float* out, const float* in, int out_C, int outH, int outW, int N, bool inverse){
-        throw std::invalid_argument("permute not setup on CUDA");
+        int size = out_C * outH * outW * N;
+        permuteConvOutKernel<<<blocks(size), 256>>>(out, in, out_C, outH, outW, N, inverse, size);
+        cudaDeviceSynchronize();
     }
 
 }
