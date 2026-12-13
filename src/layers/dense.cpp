@@ -26,11 +26,11 @@ float Dense::xavierRange(int input_size, int output_size) const {
 }
 
 Tensor Dense::forward(Tensor input){
-    if(input.shape[0] != inputSize){
+    if(input.shape()[0] != inputSize){
         throw std::invalid_argument("incorrect Input size in forward");
     }
     input_cache = input;
-    return Tensor::matAdd(Tensor::matMul(W, input), Tensor::broadcast(b, input.shape[1]));
+    return Tensor::matAdd(Tensor::matMul(W, input), Tensor::broadcast(b, input.shape()[1]));
 }
 
 Tensor Dense::backward(Tensor grad){

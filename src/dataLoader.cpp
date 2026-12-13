@@ -5,7 +5,7 @@
 #include <numeric>
 
 DataLoader::DataLoader(Tensor inputs, Tensor targets, int batch_size, bool shuffle ): inputs(inputs), targets(targets), batch_size(batch_size),
- shuffle(shuffle), n_samples(inputs.shape[1]), current_index(0), indices(get_shuffled_range(0, n_samples - 1)) {};
+ shuffle(shuffle), n_samples(inputs.shape()[1]), current_index(0), indices(get_shuffled_range(0, n_samples - 1)) {};
 
 // iteration
 void DataLoader::reset(){

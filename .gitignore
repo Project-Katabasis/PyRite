@@ -3,16 +3,8 @@
 *.exe
 builds/
 .env
-tests/tensor_test
-tests/dense_test
-tests/relu_test
-tests/mse_test
-tests/dataloader_test
-tests/softmaxCE_test
-tests/xor_test
 
-vector_add
-matmulN
 examples/mnist
 
 data/*
+old_stuff.txt

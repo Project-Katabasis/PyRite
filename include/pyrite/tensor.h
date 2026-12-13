@@ -13,8 +13,10 @@ public:
     Tensor to(Device device) const;
     Device device() const;
     DType dtype() const { return dtype_; }
+    
+    //Accessor function for Shape
+    const std::vector<int>& shape() const { return shape_; }
 
-    std::vector<int> shape;
     bool requires_grad;
 
     template<typename T> T* data_ptr() {
@@ -28,6 +30,13 @@ public:
     }
 
     Tensor(const std::vector<float>& data, std::vector<int> shape, bool requires_grad = false, Device device = default_device_);
+
+    // 1D convenience: infers shape {data.size()}. Delegates, so it is NOT a
+    // separate initialisation site — anything the main constructor must set
+    // (dtype_, and strides_ when those land) is handled in one place.
+    explicit Tensor(const std::vector<float>& data)
+        : Tensor(data, { (int)data.size() }) {}
+
     Tensor();
 
     static Tensor random(std::vector<int> shape, float min = 0.0f, float max = 1.0f);
@@ -103,6 +112,8 @@ public:
 
 
     private:
+        std::vector<int> shape_;
+
         // Raw storage, no dtype check: only for byte-wise copies, where the
         // element type genuinely doesn't matter. Everything else uses data_ptr<T>().
         void* bytes() { return storage_->data(); }

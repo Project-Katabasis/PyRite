@@ -26,6 +26,14 @@
 
 static const float TOL = 1e-5f;
 
+// Tensor no longer exposes a public `data` vector — it owns a Storage. These
+// reference tensors are CPU-resident (the test never calls setDevice), so
+// data_ptr<float>() is a host pointer we can copy out of.
+static std::vector<float> toVec(const Tensor& t) {
+    const float* p = t.data_ptr<float>();
+    return std::vector<float>(p, p + t.size());
+}
+
 static bool allClose(const std::vector<float>& a,
                      const std::vector<float>& b,
                      float tol = TOL)
@@ -92,7 +100,7 @@ static bool test_im2col() {
     cudaMemcpy(gpu_out.data(), d_out, out_size * sizeof(float), cudaMemcpyDeviceToHost);
     cudaFree(d_input); cudaFree(d_out);
 
-    return allClose(cpu_out.data, gpu_out);
+    return allClose(toVec(cpu_out), gpu_out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -136,7 +144,7 @@ static bool test_col2im() {
     cudaMemcpy(gpu_out.data(), d_grad, grad_size * sizeof(float), cudaMemcpyDeviceToHost);
     cudaFree(d_cols); cudaFree(d_grad);
 
-    return allClose(cpu_out.data, gpu_out);
+    return allClose(toVec(cpu_out), gpu_out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -162,7 +170,7 @@ static bool test_transpose() {
     cudaMemcpy(gpu_out.data(), d_out, size * sizeof(float), cudaMemcpyDeviceToHost);
     cudaFree(d_in); cudaFree(d_out);
 
-    return allClose(cpu_out.data, gpu_out);
+    return allClose(toVec(cpu_out), gpu_out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -187,7 +195,7 @@ static bool test_broadcast() {
     cudaMemcpy(gpu_out.data(), d_out, size * sizeof(float), cudaMemcpyDeviceToHost);
     cudaFree(d_col); cudaFree(d_out);
 
-    return allClose(cpu_out.data, gpu_out);
+    return allClose(toVec(cpu_out), gpu_out);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
