@@ -40,9 +40,9 @@ Tensor Conv2D::backward(Tensor grad){
     // reverse reorder: {out_C*outH*outW, N} → {out_C, outH*outW*N}
     Tensor grad_reordered = Tensor::permuteConvOut(grad, out_C, outH, outW, N, true);
 
-    dW = Tensor::matMul(grad_reordered, Tensor::transpose(im2col_cache));
+    dW = Tensor::matMul(grad_reordered, im2col_cache.transpose(0, 1));
     db = Tensor::colSum(grad_reordered);
-    Tensor d_cols = Tensor::matMul(Tensor::transpose(W), grad_reordered);
+    Tensor d_cols = Tensor::matMul(W.transpose(0, 1), grad_reordered);
     return Tensor::col2im(d_cols, in_C, in_H, in_W, kH, kW, stride, pad, im2col_cache.shape()[1] / (outH * outW));
 }
 

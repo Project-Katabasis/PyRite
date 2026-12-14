@@ -7,7 +7,7 @@ namespace cpu_ops {
 
     void copy(void* dst, const void* src, size_t bytes);
     // ── Matrix operations ─────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride);
     void matAdd(float* C, const float* A, const float* B, int size);
     void matSub(float* C, const float* A, const float* B, int size);
 

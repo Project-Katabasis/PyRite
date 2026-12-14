@@ -21,9 +21,31 @@ void Tensor::checkDType(DType want) const {
         throw std::invalid_argument("Tensor: dtype mismatch in data_ptr<T>()");
 }
 
+void Tensor::setContiguousStrides() {
+    strides_.resize(shape_.size());
+    int running = 1;
+    for (int d = (int)shape_.size() - 1; d >= 0; d--) {
+        strides_[d] = running;
+        running *= shape_[d];
+    }
+}
+
+bool Tensor::isContiguous() const {
+    int running = 1;
+    for (int d = (int)shape_.size() - 1; d >= 0; d--) {
+        if (strides_[d] != running) return false;
+        running *= shape_[d];
+    }
+    return true;
+}
+
+
+
+
 Tensor::Tensor(const std::vector<float>& data, std::vector<int> shape,
                bool requires_grad, Device device)
     : shape_(shape), requires_grad(requires_grad) {
+    setContiguousStrides();
     size_t bytes = data.size() * sizeof(float);
     storage_ = std::make_shared<Storage>(bytes, device, allocatorFor(device));
     // src is a std::vector — always host memory, by type
@@ -31,6 +53,7 @@ Tensor::Tensor(const std::vector<float>& data, std::vector<int> shape,
 }
 
 Tensor::Tensor() : shape_({0}), requires_grad(false) {
+    setContiguousStrides();
     storage_ = std::make_shared<Storage>(0, default_device_, allocatorFor(default_device_));
 }
 
@@ -39,6 +62,7 @@ Device Tensor::device() const { return storage_->device(); }
 // uninitialized storage — callers must fully overwrite it
 Tensor::Tensor(std::vector<int> shape, Device device, DType dtype, Uninit)
     : shape_(shape), requires_grad(false), dtype_(dtype) {
+    setContiguousStrides();
     storage_ = std::make_shared<Storage>((size_t)size() * elemSize(dtype), device, allocatorFor(device));
 }
 
@@ -49,10 +73,12 @@ Tensor Tensor::empty(std::vector<int> shape, Device device, DType dtype) {
 
 
 Tensor Tensor::to(Device device) const {
+    if (!isContiguous())
+        throw std::invalid_argument("Tensor::to: requires a contiguous tensor; call contiguous() first");
     if (storage_->device() == device) return *this;
     Tensor result = Tensor::empty(shape_, device, dtype_);
     result.requires_grad = requires_grad;
-    ops::copy(result.bytes(), device, bytes(), storage_->device(), (size_t)size() * elemSize(dtype_));
+    ops::copy(result.bytePtr(), device, bytePtr(), storage_->device(), (size_t)size() * elemSize(dtype_));
     return result;
 }
 
@@ -82,6 +108,9 @@ Tensor Tensor::zeros(std::vector<int> shape, Device device, DType dtype) {
 }
 
 void Tensor::print() const {
+    if (!isContiguous())
+        throw std::invalid_argument("Tensor::print: requires a contiguous tensor; call contiguous() first");
+    
     if (storage_->device() != Device::CPU) { to(Device::CPU).print(); return; }
     const float* ptr = data_ptr<float>();
     int total = size();
@@ -133,27 +162,43 @@ Tensor Tensor::matMul(Tensor a, Tensor b) {
         throw std::invalid_argument("Shape mismatch in matMul: incompatible dimensions");
     }
 
+
     // result shape is [a.rows, b.cols]
-    int rows = a.shape()[0];
-    int inner = a.shape()[1];  // must equal b.shape[0]
-    int cols = b.shape()[1];
+    int rows  = a.shape()[0];
+    int inner = a.shape()[1]; // must equal b.shape[0]
+    int cols  = b.shape()[1];
 
-    Tensor result = Tensor::empty({rows, cols}, a.storage_->device());
-
-    ops::matMul(result.data_ptr<float>(), a.data_ptr<float>(), b.data_ptr<float>(), rows, cols, inner, a.storage_->device());
-
+    Tensor result = Tensor::empty({rows, cols}, a.device());
+    ops::matMul(result.data_ptr<float>(), a.data_ptr<float>(), b.data_ptr<float>(), rows, cols, inner, a.strides()[0], a.strides()[1],b.strides()[0], b.strides()[1], a.device());
     return result;
 }
 
-Tensor Tensor::transpose(Tensor tensor){
-
-    // std::vector<float> result(tensor.shape[0]*tensor.shape[1], 0.0f);
-
-    Tensor result = Tensor::empty({tensor.shape()[1], tensor.shape()[0]}, tensor.storage_->device());
-
-    ops::transpose(result.data_ptr<float>(), tensor.data_ptr<float>(), tensor.shape()[0], tensor.shape()[1], tensor.storage_->device());
-
+Tensor Tensor::permute(const std::vector<int>& order) const {
+    if (order.size() != shape_.size()) 
+        throw std::invalid_argument("Tensor::permute: order size must match tensor rank");
+    
+    std::vector<bool> seen(shape_.size(), false);
+    for (int d : order) {
+        if (d < 0 || d >= (int)shape_.size() || seen[d])
+            throw std::invalid_argument("Tensor::permute: order must be a permutation of 0..rank-1");
+        seen[d] = true;
+    }
+    
+    Tensor result = *this;
+    for (size_t d = 0; d < order.size(); d++) {
+        result.shape_[d]   = shape_[order[d]];
+        result.strides_[d] = strides_[order[d]];
+    }
     return result;
+}
+
+Tensor Tensor::transpose(int d0, int d1) const {
+    if (d0 < 0 || d1 < 0 || d0 >= (int)shape_.size() || d1 >= (int)shape_.size())
+        throw std::invalid_argument("Tensor::transpose: axis out of range");
+    std::vector<int> order(shape_.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::swap(order[d0], order[d1]);
+    return permute(order);
 }
 
 Tensor Tensor::scalarMul(Tensor tensor, float num){
@@ -321,6 +366,8 @@ Tensor Tensor::col2im(Tensor cols, int in_C, int in_H, int in_W, int kH, int kW,
 
 
 float Tensor::at(int i) const {
+    if (!isContiguous())
+        throw std::invalid_argument("Tensor::at: requires a contiguous tensor; call contiguous() first");
     if (storage_->device() == Device::CPU) return data_ptr<float>()[i];
     float host_val = 0.0f;
     ops::copy(&host_val, Device::CPU, data_ptr<float>() + i, storage_->device(), sizeof(float));
@@ -347,17 +394,35 @@ int Tensor::argmax() const {
 }
 
 Tensor Tensor::reshape(std::vector<int> newShape) const {
+    if (!isContiguous())
+        throw std::invalid_argument("Tensor::reshape: requires a contiguous tensor; call contiguous() first");
     int n = 1;
     for (int d : newShape) n *= d;
     if (n != size())
         throw std::invalid_argument("Tensor::reshape: element count must match");
     Tensor result;
     result.shape_ = newShape;
+    result.setContiguousStrides();
     result.requires_grad = requires_grad;
     result.dtype_ = dtype_;
     result.storage_ = storage_;
     return result;
 }
+
+Tensor Tensor::contiguous() const { //function will need much change later for beyond 2D
+    if (isContiguous()) return *this;          // shares storage — nothing moves
+
+    if (shape_.size() != 2 || strides_[0] != 1 || strides_[1] != shape_[0])
+        throw std::invalid_argument(
+            "Tensor::contiguous: only a 2-D transposed view is supported "
+            "(the general strided gather is not implemented)");
+
+    Tensor result = Tensor::empty(shape_, device(), dtype_);
+    ops::transpose(result.data_ptr<float>(), data_ptr<float>(),
+                   shape_[1], shape_[0], device());
+    return result;
+}
+
 
 Tensor Tensor::reorder(const Tensor& input, const std::vector<int>& dst_to_src, std::vector<int> shape) {
     Tensor result = Tensor::zeros(shape);

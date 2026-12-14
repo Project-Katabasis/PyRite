@@ -16,9 +16,9 @@ namespace ops {
             cuda_ops::copyDeviceToDevice(dst, src, bytes);
     }
 
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device) {
-        if (device == Device::CPU) cpu_ops::matMul(C, A, B, rows, cols, inner);
-        else cuda_ops::matMul(C, A, B, rows, cols, inner);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride, Device device) {
+        if (device == Device::CPU) cpu_ops::matMul(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
+        else cuda_ops::matMul(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
     }
 
     void matAdd(float* C, const float* A, const float* B, int size, Device device) {

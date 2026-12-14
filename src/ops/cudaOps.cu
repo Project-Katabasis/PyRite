@@ -19,10 +19,10 @@ namespace cuda_ops {
     }
 
     // ── Matrix ops ────────────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner) {
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride) {
         dim3 block(16, 16);
         dim3 grid((cols + 15) / 16, (rows + 15) / 16);   // x -> output cols, y -> output rows
-        naiveMatMul<<<grid, block>>>(C, A, B, rows, cols, inner);
+        tiledMatMul<<<grid, block>>>(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
         cudaDeviceSynchronize();
     }
 

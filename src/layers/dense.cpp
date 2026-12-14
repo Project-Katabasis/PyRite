@@ -34,9 +34,9 @@ Tensor Dense::forward(Tensor input){
 }
 
 Tensor Dense::backward(Tensor grad){
-    dW = Tensor::matMul(grad, Tensor::transpose(input_cache));
+    dW = Tensor::matMul(grad, input_cache.transpose(0, 1));
     db = Tensor::colSum(grad);
-    return Tensor::matMul(Tensor::transpose(W), grad);
+    return Tensor::matMul(W.transpose(0, 1), grad);
 }
 
 std::vector<std::pair<Tensor*, Tensor*>> Dense::parameters() {

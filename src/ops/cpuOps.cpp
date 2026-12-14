@@ -12,14 +12,16 @@ namespace cpu_ops{
         std::memcpy(dst, src, bytes);
     }
 
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner){
-        for (int i = 0; i < rows * cols; i++) C[i] = 0.0f;
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride){
+        
 
         for (int i = 0; i < rows; i++) {
             for (int j = 0; j < cols; j++) {
+                float s = 0.0f;
                 for (int k = 0; k < inner; k++) {
-                    C[i * cols + j] += A[i * inner + k] * B[k * cols + j];
+                     s+= A[i*aRowStride + k*aColStride] * B[k*bRowStride + j*bColStride];
                 }
+                C[i * cols + j] = s;
             }
         }
 

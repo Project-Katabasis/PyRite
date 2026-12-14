@@ -17,16 +17,20 @@ public:
     //Accessor function for Shape
     const std::vector<int>& shape() const { return shape_; }
 
+    const std::vector<int>& strides() const { return strides_; }
+    int offset() const {return offset_;}
+    bool isContiguous() const;
+
     bool requires_grad;
 
     template<typename T> T* data_ptr() {
         checkDType(DTypeOf<T>::value);
-        return static_cast<T*>(storage_->data());
+        return static_cast<T*>(storage_->data()) + offset_;
     }
 
     template<typename T> const T* data_ptr() const {
         checkDType(DTypeOf<T>::value);
-        return static_cast<const T*>(storage_->data());
+        return static_cast<const T*>(storage_->data()) + offset_;
     }
 
     Tensor(const std::vector<float>& data, std::vector<int> shape, bool requires_grad = false, Device device = default_device_);
@@ -47,7 +51,9 @@ public:
     static Tensor matAdd(Tensor a, Tensor b);
     static Tensor matSub(Tensor a, Tensor b);
     static Tensor matMul(Tensor a, Tensor b);
-    static Tensor transpose(Tensor tensor);
+    // static Tensor transpose(Tensor tensor);
+    Tensor permute(const std::vector<int>& order) const;
+    Tensor transpose(int d0, int d1) const;
 
     static Tensor scalarMul(Tensor tensor, float num);
     static Tensor scalarAdd(Tensor tensor, float num);
@@ -93,6 +99,7 @@ public:
 
     // Shares storage with the source — no data movement. Element count must match.
     Tensor reshape(std::vector<int> shape) const;
+    Tensor contiguous() const;
     
     //adam step for fused adam kernel use
     static void adamStep(Tensor& weight, Tensor& momentum, Tensor& velocity, const Tensor& grad, float lr, float b1, float b2, float eps, float mCorr, float vCorr);
@@ -112,13 +119,17 @@ public:
 
 
     private:
-        std::vector<int> shape_;
+        std::vector<int> shape_;   // Dimensions of Tensor
+        std::vector<int> strides_; // How far to move to get to Next in each dimension, i.e. its 4 to next row, 1 to next col (4, 1)
+        int offset_ = 0; // Offset is where to start for first element
+
+        void setContiguousStrides();
 
         // Raw storage, no dtype check: only for byte-wise copies, where the
         // element type genuinely doesn't matter. Everything else uses data_ptr<T>().
-        void* bytes() { return storage_->data(); }
-        const void* bytes() const { return storage_->data(); }
-
+        void* bytePtr() { return static_cast<char*>(storage_->data()) + offset_ * elemSize(dtype_); }
+        const void* bytePtr() const { return static_cast<const char*>(storage_->data()) + offset_ * elemSize(dtype_); }
+        
         struct Uninit {};
         Tensor(std::vector<int> shape, Device device, DType dtype, Uninit);
         std::shared_ptr<Storage> storage_;

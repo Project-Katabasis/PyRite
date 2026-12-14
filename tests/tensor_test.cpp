@@ -62,7 +62,7 @@ int main() {
     // Test 10: transpose
     std::cout << "\n--- transpose ---" << std::endl;
     Tensor t1({0.7f, 4.0f, 6.0f, 0.4f, 1.6f, 8.0f}, {2, 3});
-    Tensor::transpose(t1).print();
+    t1.transpose(0, 1).print();
 
     // Test 11: scalarMul
     std::cout << "\n--- scalarMul ---" << std::endl;

@@ -156,7 +156,7 @@ static bool test_transpose() {
     for (int i = 0; i < size; i++) h_in[i] = (float)i;
 
     Tensor t_in(h_in, {rows, cols});
-    Tensor cpu_out = Tensor::transpose(t_in);
+    Tensor cpu_out = t_in.transpose(0, 1);
 
     float *d_in, *d_out;
     cudaMalloc(&d_in,  size * sizeof(float));

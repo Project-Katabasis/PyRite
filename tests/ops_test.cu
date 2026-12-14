@@ -121,11 +121,39 @@ int main() {
         for (int i = 0; i < R * INNER; i++) M[i] = 0.5f * i - 1.0f;
         for (int i = 0; i < INNER * C; i++) K[i] = 1.0f + 0.25f * i;
         up(dA, M); up(dB, K);
+        // contiguous [R,INNER] has strides (INNER,1); [INNER,C] has (C,1)
         cpu.assign(R * C, 0);
-        cpu_ops::matMul(cpu.data(), M.data(), K.data(), R, C, INNER);
+        cpu_ops::matMul(cpu.data(), M.data(), K.data(), R, C, INNER, INNER, 1, C, 1);
         cudaMemset(dO, 0, R * C * 4);
-        cuda_ops::matMul(dO, dA, dB, R, C, INNER);
+        cuda_ops::matMul(dO, dA, dB, R, C, INNER, INNER, 1, C, 1);
         down(gpu, dO, R * C); cmp("matMul", cpu, gpu); }
+
+    printf("matmul with a transposed operand:\n");
+    {   // Mt is stored [INNER,R] contiguous. Viewed as [R,INNER] transposed its
+        // strides are (1,INNER_storage_row) = (1,R) — which is exactly what
+        // Tensor::transpose(0,1) produces. The product must equal the one above.
+        std::vector<float> M(R * INNER), Mt(INNER * R), K(INNER * C);
+        for (int i = 0; i < R * INNER; i++) M[i] = 0.5f * i - 1.0f;
+        for (int r = 0; r < R; r++)                       // Mt = transpose(M)
+            for (int c = 0; c < INNER; c++) Mt[c * R + r] = M[r * INNER + c];
+        for (int i = 0; i < INNER * C; i++) K[i] = 1.0f + 0.25f * i;
+
+        // reference: contiguous M, computed independently
+        std::vector<float> want(R * C, 0.0f);
+        cpu_ops::matMul(want.data(), M.data(), K.data(), R, C, INNER, INNER, 1, C, 1);
+
+        // same product, but reading Mt through transposed strides
+        std::vector<float> viaT(R * C, 0.0f);
+        cpu_ops::matMul(viaT.data(), Mt.data(), K.data(), R, C, INNER, 1, R, C, 1);
+        cmp("matMul A^T cpu", want, viaT);
+
+        float *dMt, *dK2;
+        cudaMalloc(&dMt, INNER * R * 4); cudaMalloc(&dK2, INNER * C * 4);
+        up(dMt, Mt); up(dK2, K);
+        cudaMemset(dO, 0, R * C * 4);
+        cuda_ops::matMul(dO, dMt, dK2, R, C, INNER, 1, R, C, 1);
+        down(gpu, dO, R * C); cmp("matMul A^T gpu", want, gpu);
+        cudaFree(dMt); cudaFree(dK2); }
 
 
     printf("scaled two-tensor:\n");

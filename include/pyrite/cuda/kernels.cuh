@@ -21,8 +21,8 @@ __global__ void addScaledKernel(float *c, const float *a, const float *b, float 
 __global__ void scatterAddKernel(float *c, const int* indices, const float* source, int size);
 
 //matMul
-__global__ void naiveMatMul(float *C, const float *A, const float *B, int m, int n, int k);
-__global__ void tiledMatMul(float *C, const float *A, const float *B, int m, int n, int k);
+__global__ void naiveMatMul(float *C, const float *A, const float *B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride);
+__global__ void tiledMatMul(float *C, const float *A, const float *B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride);
 
 //convolutional operations
 __global__ void im2colKernel(

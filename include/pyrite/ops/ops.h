@@ -9,7 +9,7 @@ namespace ops {
     void copy(void* dst, Device dstDevice, const void* src, Device srcDevice, size_t bytes);
 
     // ── Matrix operations ─────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride, Device device);
     void matAdd(float* C, const float* A, const float* B, int size, Device device);
     void matSub(float* C, const float* A, const float* B, int size, Device device);
 
