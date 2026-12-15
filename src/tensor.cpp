@@ -108,12 +108,14 @@ Tensor Tensor::zeros(std::vector<int> shape, Device device, DType dtype) {
 }
 
 void Tensor::print() const {
-    if (!isContiguous())
-        throw std::invalid_argument("Tensor::print: requires a contiguous tensor; call contiguous() first");
-    
-    if (storage_->device() != Device::CPU) { to(Device::CPU).print(); return; }
-    const float* ptr = data_ptr<float>();
-    int total = size();
+    // print() is a debugging aid, so it packs rather than refusing: a view is
+    // exactly what you most want to inspect. contiguous() is free when the
+    // tensor already is. Order matters — to() copies a contiguous byte run,
+    // so the pack has to happen first.
+    Tensor src = contiguous();
+    if (src.device() != Device::CPU) { src.to(Device::CPU).print(); return; }
+    const float* ptr = src.data_ptr<float>();
+    int total = src.size();
     std::cout << "Tensor(shape=[";
     for (size_t i = 0; i < shape_.size(); i++) {
         std::cout << shape_[i];
@@ -409,17 +411,10 @@ Tensor Tensor::reshape(std::vector<int> newShape) const {
     return result;
 }
 
-Tensor Tensor::contiguous() const { //function will need much change later for beyond 2D
-    if (isContiguous()) return *this;          // shares storage — nothing moves
-
-    if (shape_.size() != 2 || strides_[0] != 1 || strides_[1] != shape_[0])
-        throw std::invalid_argument(
-            "Tensor::contiguous: only a 2-D transposed view is supported "
-            "(the general strided gather is not implemented)");
-
+Tensor Tensor::contiguous() const {
+    if (isContiguous()) return *this;
     Tensor result = Tensor::empty(shape_, device(), dtype_);
-    ops::transpose(result.data_ptr<float>(), data_ptr<float>(),
-                   shape_[1], shape_[0], device());
+    ops::contiguous(result.data_ptr<float>(), data_ptr<float>(), shape_, strides_, size(), device());
     return result;
 }
 

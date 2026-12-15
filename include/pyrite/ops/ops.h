@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <functional>
 #include "pyrite/memory/device.h"
-
+#include <vector>
 namespace ops {
 
     // ── Copy ops ────────────────────────────────────────────────────────────
@@ -26,6 +26,7 @@ namespace ops {
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols, Device device);
     void broadcast(float* out, const float* in, int rows, int out_cols, Device device);
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size, Device device);
 
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols, Device device);

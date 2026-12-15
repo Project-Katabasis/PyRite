@@ -47,6 +47,15 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size) {
+        if ((int)shape.size() > PYRITE_MAX_RANK) throw std::invalid_argument("rank > 8");
+        StridedDims d{};
+        d.rank = (int)shape.size();
+        for (int k = 0; k < d.rank; k++) { d.shape[k] = shape[k]; d.strides[k] = strides[k]; }
+        contiguousKernel<<<blocks(size), 256>>>(out, in, d, size);
+        cudaDeviceSynchronize();
+    }
+
     void sqrtElm(float* out, const float* in, int size) {
         sqrtKernel<<<blocks(size), 256>>>(out, in, size);
         cudaDeviceSynchronize();

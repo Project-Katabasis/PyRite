@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <cuda_runtime.h>
 #include <cmath>
+#include "pyrite/cuda/kernels.cuh"   // StridedDims
 
 __global__ void elementwiseAdd(float *c, const float *a, const float *b, int size){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -108,4 +109,16 @@ __global__ void scatterAddKernel(float *c, const int* indices, const float* sour
     if(i < size){
         atomicAdd(&c[indices[i]], source[i]);
     }
+}
+
+__global__ void contiguousKernel(float* out, const float* in, StridedDims d, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if(i >= size) return;
+
+    int rem = i, src = 0;
+    for(int k = d.rank - 1; k >=0; k--){
+        src += (rem % d.shape[k]) * d.strides[k];
+        rem /= d.shape[k];
+    }
+    out[i] = in[src];
 }

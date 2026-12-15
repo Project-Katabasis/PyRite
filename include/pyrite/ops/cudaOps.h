@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <vector>
 
 namespace cuda_ops {
 
@@ -25,6 +27,7 @@ namespace cuda_ops {
     // ── Shape ops ─────────────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
     void broadcast(float* out, const float* in, int rows, int out_cols);
+     void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size);
 
     // ── Activations ───────────────────────────────────────────────────────────
     void relu(float* out, const float* in, int size);

@@ -1,4 +1,8 @@
 #pragma once
+#define PYRITE_MAX_RANK 8
+
+struct StridedDims { int shape[PYRITE_MAX_RANK]; int strides[PYRITE_MAX_RANK]; int rank; };
+
 
 
 //elementwise
@@ -12,6 +16,7 @@ __global__ void elementwiseDiv(float *c, const float *a, const float *b, int siz
 __global__ void elementwiseRelu(float *c, float *a, int size);
 __global__ void reluBackwardKernel(float *c, float *grad, float *a, int size);
 __global__ void transposeKernel(float *c, float *a, int rows, int cols, int size);
+__global__ void contiguousKernel(float* out, const float* in, StridedDims d, int size);
 __global__ void broadcastKernel(float *c, float *a, int outCols, int size);
 __global__ void sqrtKernel(float *c, const float *a, int size);
 __global__ void logKernel(float *c, const float *a, int size);
