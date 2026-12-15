@@ -2,22 +2,22 @@
 #include <cuda_runtime.h>
 
 
-__global__ void naiveMatMul(float *C, const float *A, const float *B, int m, int n, int k){
+__global__ void naiveMatMul(float *C, const float *A, const float *B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride){
     int col = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;
 
-    if(row < m && col < n){
+    if(row < rows && col < cols){
         float sum = 0.0f;
-        for(int l = 0; l < k; l++){
-            sum += A[row*k + l] * B[l*n + col];
+        for(int l = 0; l < inner; l++){
+            sum += A[row*aRowStride + l*aColStride] * B[l*bRowStride + col*bColStride];
         }
-        C[row*n + col] = sum;
+        C[row*cols + col] = sum;
     }
 }
 
 #define TILE_SIZE 16
 
-__global__ void tiledMatMul(float *C, const float *A, const float *B, int m, int n, int k){
+__global__ void tiledMatMul(float *C, const float *A, const float *B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride){
     __shared__ float tileA[TILE_SIZE][TILE_SIZE];
     __shared__ float tileB[TILE_SIZE][TILE_SIZE];
 
@@ -26,15 +26,15 @@ __global__ void tiledMatMul(float *C, const float *A, const float *B, int m, int
 
     float sum = 0.0f;
 
-    for(int t = 0; t < (k + TILE_SIZE - 1) / TILE_SIZE; t++){
+    for(int t = 0; t < (inner + TILE_SIZE - 1) / TILE_SIZE; t++){
 
-        if(row < m && t * TILE_SIZE + threadIdx.x < k)
-            tileA[threadIdx.y][threadIdx.x] = A[row * k + t * TILE_SIZE + threadIdx.x];
+        if(row < rows && t * TILE_SIZE + threadIdx.x < inner)
+            tileA[threadIdx.y][threadIdx.x] = A[row * aRowStride + (t * TILE_SIZE + threadIdx.x) * aColStride];
         else
             tileA[threadIdx.y][threadIdx.x] = 0.0f;
 
-        if(t * TILE_SIZE + threadIdx.y < k && col < n)
-            tileB[threadIdx.y][threadIdx.x] = B[(t * TILE_SIZE + threadIdx.y) * n + col];
+        if(t * TILE_SIZE + threadIdx.y < inner && col < cols)
+            tileB[threadIdx.y][threadIdx.x] = B[(t * TILE_SIZE + threadIdx.y) * bRowStride + col * bColStride];
         else
             tileB[threadIdx.y][threadIdx.x] = 0.0f;
 
@@ -46,6 +46,6 @@ __global__ void tiledMatMul(float *C, const float *A, const float *B, int m, int
         __syncthreads();
     }
 
-    if(row < m && col < n)
-        C[row * n + col] = sum;
+    if(row < rows && col < cols)
+        C[row * cols + col] = sum;
 }

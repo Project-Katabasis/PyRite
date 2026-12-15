@@ -19,10 +19,10 @@ namespace cuda_ops {
     }
 
     // ── Matrix ops ────────────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner) {
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride) {
         dim3 block(16, 16);
         dim3 grid((cols + 15) / 16, (rows + 15) / 16);   // x -> output cols, y -> output rows
-        naiveMatMul<<<grid, block>>>(C, A, B, rows, cols, inner);
+        tiledMatMul<<<grid, block>>>(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
         cudaDeviceSynchronize();
     }
 
@@ -44,6 +44,15 @@ namespace cuda_ops {
 
     void transpose(float* out, const float* in, int rows, int cols) {
         transposeKernel<<<blocks(rows * cols), 256>>>(out, (float*)in, rows, cols, rows * cols);
+        cudaDeviceSynchronize();
+    }
+
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size) {
+        if ((int)shape.size() > PYRITE_MAX_RANK) throw std::invalid_argument("rank > 8");
+        StridedDims d{};
+        d.rank = (int)shape.size();
+        for (int k = 0; k < d.rank; k++) { d.shape[k] = shape[k]; d.strides[k] = strides[k]; }
+        contiguousKernel<<<blocks(size), 256>>>(out, in, d, size);
         cudaDeviceSynchronize();
     }
 

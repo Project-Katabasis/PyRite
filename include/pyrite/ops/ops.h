@@ -2,14 +2,14 @@
 #include <cstddef>
 #include <functional>
 #include "pyrite/memory/device.h"
-
+#include <vector>
 namespace ops {
 
     // ── Copy ops ────────────────────────────────────────────────────────────
     void copy(void* dst, Device dstDevice, const void* src, Device srcDevice, size_t bytes);
 
     // ── Matrix operations ─────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride, Device device);
     void matAdd(float* C, const float* A, const float* B, int size, Device device);
     void matSub(float* C, const float* A, const float* B, int size, Device device);
 
@@ -26,6 +26,7 @@ namespace ops {
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols, Device device);
     void broadcast(float* out, const float* in, int rows, int out_cols, Device device);
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size, Device device);
 
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols, Device device);

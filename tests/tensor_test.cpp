@@ -62,7 +62,7 @@ int main() {
     // Test 10: transpose
     std::cout << "\n--- transpose ---" << std::endl;
     Tensor t1({0.7f, 4.0f, 6.0f, 0.4f, 1.6f, 8.0f}, {2, 3});
-    Tensor::transpose(t1).print();
+    t1.transpose(0, 1).print();
 
     // Test 11: scalarMul
     std::cout << "\n--- scalarMul ---" << std::endl;
@@ -97,6 +97,33 @@ int main() {
     std::cout << "\n--- funcApply (relu preview) ---" << std::endl;
     Tensor r({-2.0f, -1.0f, 0.0f, 1.0f, 2.0f}, {5});
     Tensor::funcApply(r, [](float v) { return v > 0 ? v : 0.0f; }).print();
+
+        // ── strided views ────────────────────────────────────────────────────
+    std::cout << "\n--- transpose is a view (no data moved) ---" << std::endl;
+    Tensor base({1,2,3,4,5,6}, {2,3});
+    Tensor tv = base.transpose(0, 1);
+    std::cout << "base   "; base.print();
+    std::cout << "view   "; tv.print();                // print() packs internally
+    std::cout << "shape [" << tv.shape()[0] << "," << tv.shape()[1] << "]  strides ["
+              << tv.strides()[0] << "," << tv.strides()[1] << "]  contiguous="
+              << (tv.isContiguous() ? "yes" : "no") << std::endl;
+
+    std::cout << "\n--- contiguous() packs it ---" << std::endl;
+    Tensor tp = tv.contiguous();
+    std::cout << "packed "; tp.print();
+    std::cout << "contiguous=" << (tp.isContiguous() ? "yes" : "no") << std::endl;
+
+    std::cout << "\n--- reshape refuses a non-contiguous view ---" << std::endl;
+    try { tv.reshape({6}); std::cout << "*** FAIL: should have thrown" << std::endl; }
+    catch (const std::exception& e) { std::cout << "Caught expected error: " << e.what() << std::endl; }
+
+    std::cout << "\n--- 3D permute round-trips ---" << std::endl;
+    std::vector<float> d3(24); for (int i = 0; i < 24; i++) d3[i] = (float)i;
+    Tensor t3(d3, {2,3,4});
+    Tensor back = t3.permute({2,0,1}).permute({1,2,0}).contiguous();
+    bool same = true;
+    for (int i = 0; i < 24; i++) if (back.at(i) != t3.at(i)) same = false;
+    std::cout << (same ? "permute round-trip OK" : "*** permute round-trip FAILED") << std::endl;
 
     return 0;
 }

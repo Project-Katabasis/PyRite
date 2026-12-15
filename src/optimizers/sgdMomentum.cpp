@@ -14,7 +14,7 @@ void SGDMomentum::step(std::vector<Layer*>& layers){
     // first call — initialize one zero velocity per parameter
     for(Layer* layer : layers)
         for(auto& [weight, grad] : layer->parameters())
-            momentumVect.push_back(Tensor::zeros(weight->shape));
+            momentumVect.push_back(Tensor::zeros(weight->shape()));
     }
     
     int idx = 0;

@@ -5,7 +5,7 @@
 MSE::MSE() : prediction_cache(Tensor::zeros({1})), target_cache(Tensor::zeros({1})) {}
 
 Tensor MSE::forward(Tensor prediction, Tensor target){
-    if(prediction.shape != target.shape){
+    if(prediction.shape() != target.shape()){
         throw std::invalid_argument("Prediction shape does not match target shape");
     }
     n = prediction.size();

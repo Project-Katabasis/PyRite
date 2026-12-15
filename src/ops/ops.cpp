@@ -2,6 +2,7 @@
 #include "pyrite/ops/cpuOps.h"
 #include "pyrite/ops/cudaOps.h"
 #include <stdexcept>
+#include <vector>
 
 namespace ops {
 
@@ -16,9 +17,9 @@ namespace ops {
             cuda_ops::copyDeviceToDevice(dst, src, bytes);
     }
 
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, Device device) {
-        if (device == Device::CPU) cpu_ops::matMul(C, A, B, rows, cols, inner);
-        else cuda_ops::matMul(C, A, B, rows, cols, inner);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride, Device device) {
+        if (device == Device::CPU) cpu_ops::matMul(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
+        else cuda_ops::matMul(C, A, B, rows, cols, inner, aRowStride, aColStride, bRowStride, bColStride);
     }
 
     void matAdd(float* C, const float* A, const float* B, int size, Device device) {
@@ -79,6 +80,11 @@ namespace ops {
     void broadcast(float* out, const float* in, int rows, int out_cols, Device device) {
         if (device == Device::CPU) cpu_ops::broadcast(out, in, rows, out_cols);
         else cuda_ops::broadcast(out, in, rows, out_cols);
+    }
+
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size, Device device){
+        if (device == Device::CPU) cpu_ops::contiguous(out, in, shape, strides, size);
+        else cuda_ops::contiguous(out, in, shape, strides, size);
     }
 
     void colSum(float* out, const float* in, int rows, int cols, Device device) {

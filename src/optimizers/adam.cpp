@@ -16,8 +16,8 @@ void Adam::step(std::vector<Layer*>& layers){
     // first call — one zero momentum/velocity per parameter, on that parameter's device
         for(Layer* layer : layers){
             for(auto& [weight, grad] : layer->parameters()){
-                momentumVect.push_back(Tensor::zeros(weight->shape, weight->device()));
-                velocityVect.push_back(Tensor::zeros(weight->shape, weight->device()));
+                momentumVect.push_back(Tensor::zeros(weight->shape(), weight->device()));
+                velocityVect.push_back(Tensor::zeros(weight->shape(), weight->device()));
             }
         }
     }
@@ -43,8 +43,8 @@ void Adam::step(std::vector<Layer*>& layers){
     // first call — initialize one zero velocity per parameter
         for(Layer* layer : layers){
             for(auto& [weight, grad] : layer->parameters()){
-                momentumVect.push_back(Tensor::zeros(weight->shape));
-                velocityVect.push_back(Tensor::zeros(weight->shape));
+                momentumVect.push_back(Tensor::zeros(weight->shape()));
+                velocityVect.push_back(Tensor::zeros(weight->shape()));
             }
         }
     }

@@ -7,7 +7,7 @@ namespace cpu_ops {
 
     void copy(void* dst, const void* src, size_t bytes);
     // ── Matrix operations ─────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride);
     void matAdd(float* C, const float* A, const float* B, int size);
     void matSub(float* C, const float* A, const float* B, int size);
 
@@ -20,9 +20,11 @@ namespace cpu_ops {
     void elementDiv(float* C, const float* A, const float* B, int size);
     void sqrtElm(float* out, const float* in, int size);
     void logElm(float* out, const float* in, int size);
+
     // ── Shape operations ──────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
     void broadcast(float* out, const float* in, int rows, int out_cols);
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size);
 
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols);

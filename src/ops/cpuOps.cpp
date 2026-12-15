@@ -5,6 +5,7 @@
 #include <limits>       // std::numeric_limits
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 
 namespace cpu_ops{
 
@@ -12,14 +13,16 @@ namespace cpu_ops{
         std::memcpy(dst, src, bytes);
     }
 
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner){
-        for (int i = 0; i < rows * cols; i++) C[i] = 0.0f;
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride){
+        
 
         for (int i = 0; i < rows; i++) {
             for (int j = 0; j < cols; j++) {
+                float s = 0.0f;
                 for (int k = 0; k < inner; k++) {
-                    C[i * cols + j] += A[i * inner + k] * B[k * cols + j];
+                     s+= A[i*aRowStride + k*aColStride] * B[k*bRowStride + j*bColStride];
                 }
+                C[i * cols + j] = s;
             }
         }
 
@@ -91,6 +94,7 @@ namespace cpu_ops{
             }
         }
     }
+    
     void broadcast(float* out, const float* in, int rows, int out_cols){
         for(int i = 0; i < rows; i++){
             for(int j = 0; j < out_cols; j++){
@@ -98,6 +102,18 @@ namespace cpu_ops{
             }
         }
     }
+
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size){
+        for (int i = 0; i < size; i++) {
+            int rem = i, src = 0;
+            for (int k = (int)shape.size() - 1; k >= 0; k--) {
+                src += (rem % shape[k]) * strides[k];
+                rem /= shape[k];
+            }
+            out[i] = in[src];
+        }
+    }
+
 
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols){

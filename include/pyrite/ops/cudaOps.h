@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <vector>
 
 namespace cuda_ops {
 
@@ -8,7 +10,7 @@ namespace cuda_ops {
     void copyDeviceToDevice(void* dst, const void* src, size_t bytes);
 
     // ── Matrix ops ────────────────────────────────────────────────────────────
-    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner);
+    void matMul(float* C, const float* A, const float* B, int rows, int cols, int inner, int aRowStride, int aColStride, int bRowStride, int bColStride);
     void matAdd(float* C, const float* A, const float* B, int size);
     void matSub(float* C, const float* A, const float* B, int size);
 
@@ -25,6 +27,7 @@ namespace cuda_ops {
     // ── Shape ops ─────────────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
     void broadcast(float* out, const float* in, int rows, int out_cols);
+     void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size);
 
     // ── Activations ───────────────────────────────────────────────────────────
     void relu(float* out, const float* in, int size);

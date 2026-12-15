@@ -121,11 +121,39 @@ int main() {
         for (int i = 0; i < R * INNER; i++) M[i] = 0.5f * i - 1.0f;
         for (int i = 0; i < INNER * C; i++) K[i] = 1.0f + 0.25f * i;
         up(dA, M); up(dB, K);
+        // contiguous [R,INNER] has strides (INNER,1); [INNER,C] has (C,1)
         cpu.assign(R * C, 0);
-        cpu_ops::matMul(cpu.data(), M.data(), K.data(), R, C, INNER);
+        cpu_ops::matMul(cpu.data(), M.data(), K.data(), R, C, INNER, INNER, 1, C, 1);
         cudaMemset(dO, 0, R * C * 4);
-        cuda_ops::matMul(dO, dA, dB, R, C, INNER);
+        cuda_ops::matMul(dO, dA, dB, R, C, INNER, INNER, 1, C, 1);
         down(gpu, dO, R * C); cmp("matMul", cpu, gpu); }
+
+    printf("matmul with a transposed operand:\n");
+    {   // Mt is stored [INNER,R] contiguous. Viewed as [R,INNER] transposed its
+        // strides are (1,INNER_storage_row) = (1,R) — which is exactly what
+        // Tensor::transpose(0,1) produces. The product must equal the one above.
+        std::vector<float> M(R * INNER), Mt(INNER * R), K(INNER * C);
+        for (int i = 0; i < R * INNER; i++) M[i] = 0.5f * i - 1.0f;
+        for (int r = 0; r < R; r++)                       // Mt = transpose(M)
+            for (int c = 0; c < INNER; c++) Mt[c * R + r] = M[r * INNER + c];
+        for (int i = 0; i < INNER * C; i++) K[i] = 1.0f + 0.25f * i;
+
+        // reference: contiguous M, computed independently
+        std::vector<float> want(R * C, 0.0f);
+        cpu_ops::matMul(want.data(), M.data(), K.data(), R, C, INNER, INNER, 1, C, 1);
+
+        // same product, but reading Mt through transposed strides
+        std::vector<float> viaT(R * C, 0.0f);
+        cpu_ops::matMul(viaT.data(), Mt.data(), K.data(), R, C, INNER, 1, R, C, 1);
+        cmp("matMul A^T cpu", want, viaT);
+
+        float *dMt, *dK2;
+        cudaMalloc(&dMt, INNER * R * 4); cudaMalloc(&dK2, INNER * C * 4);
+        up(dMt, Mt); up(dK2, K);
+        cudaMemset(dO, 0, R * C * 4);
+        cuda_ops::matMul(dO, dMt, dK2, R, C, INNER, 1, R, C, 1);
+        down(gpu, dO, R * C); cmp("matMul A^T gpu", want, gpu);
+        cudaFree(dMt); cudaFree(dK2); }
 
 
     printf("scaled two-tensor:\n");
@@ -269,6 +297,71 @@ int main() {
         }
         cudaFree(dTgt); cudaFree(dSrc); cudaFree(dIdx);
         */ }
+
+
+    printf("contiguous (general strided gather):\n");
+    {   // (a) 2-D transposed view: must reproduce exactly what ops::transpose
+        //     produced, since this kernel replaces that special case.
+        const int r = 5, c = 3, n2 = r * c;
+        std::vector<float> src2(n2);
+        for (int i = 0; i < n2; i++) src2[i] = 1.0f + i;
+
+        std::vector<float> ref(n2, 0.0f);
+        cpu_ops::transpose(ref.data(), src2.data(), r, c);          // the old path
+
+        // the same data viewed as [c,r] with transposed strides (1, c)
+        std::vector<float> packed(n2, 0.0f);
+        cpu_ops::contiguous(packed.data(), src2.data(), {c, r}, {1, c}, n2);
+        cmp("contig 2D cpu", ref, packed);
+
+        float *dS2, *dP2;
+        cudaMalloc(&dS2, n2 * 4); cudaMalloc(&dP2, n2 * 4);
+        up(dS2, src2); cudaMemset(dP2, 0, n2 * 4);
+        cuda_ops::contiguous(dP2, dS2, {c, r}, {1, c}, n2);
+        down(gpu, dP2, n2); cmp("contig 2D gpu", packed, gpu);
+        cudaFree(dS2); cudaFree(dP2); }
+
+    {   // (b) 3-D permute: [2,3,4] contiguous strides (12,4,1).
+        //     permute({2,0,1}) -> shape [4,2,3], strides (1,12,4).
+        const int A3 = 2, B3 = 3, C3 = 4, n3 = A3 * B3 * C3;
+        std::vector<float> src3(n3);
+        for (int i = 0; i < n3; i++) src3[i] = 1.0f + i;
+
+        // reference computed by hand from the permutation, not by the op
+        std::vector<float> want3(n3);
+        for (int i = 0; i < C3; i++)
+            for (int j = 0; j < A3; j++)
+                for (int k = 0; k < B3; k++)
+                    want3[(i * A3 + j) * B3 + k] = src3[j * (B3 * C3) + k * C3 + i];
+
+        std::vector<float> got3(n3, 0.0f);
+        cpu_ops::contiguous(got3.data(), src3.data(), {C3, A3, B3}, {1, B3 * C3, C3}, n3);
+        cmp("contig 3D cpu", want3, got3);
+
+        float *dS3, *dP3;
+        cudaMalloc(&dS3, n3 * 4); cudaMalloc(&dP3, n3 * 4);
+        up(dS3, src3); cudaMemset(dP3, 0, n3 * 4);
+        cuda_ops::contiguous(dP3, dS3, {C3, A3, B3}, {1, B3 * C3, C3}, n3);
+        down(gpu, dP3, n3); cmp("contig 3D gpu", want3, gpu);
+        cudaFree(dS3); cudaFree(dP3); }
+
+    {   // (c) stride-0 broadcast: [3,1] read as [3,4] with strides (1,0).
+        //     Every column must repeat the source element.
+        const int rb = 3, cb = 4, nb = rb * cb;
+        std::vector<float> col3{7.0f, 8.0f, 9.0f};
+        std::vector<float> wantB(nb);
+        for (int i = 0; i < rb; i++) for (int j = 0; j < cb; j++) wantB[i * cb + j] = col3[i];
+
+        std::vector<float> gotB(nb, 0.0f);
+        cpu_ops::contiguous(gotB.data(), col3.data(), {rb, cb}, {1, 0}, nb);
+        cmp("contig bcast cpu", wantB, gotB);
+
+        float *dSb, *dPb;
+        cudaMalloc(&dSb, rb * 4); cudaMalloc(&dPb, nb * 4);
+        up(dSb, col3); cudaMemset(dPb, 0, nb * 4);
+        cuda_ops::contiguous(dPb, dSb, {rb, cb}, {1, 0}, nb);
+        down(gpu, dPb, nb); cmp("contig bcast gpu", wantB, gpu);
+        cudaFree(dSb); cudaFree(dPb); }
 
     printf("\n%d op(s) disagree between CPU and CUDA\n", fails);
     return fails == 0 ? 0 : 1;
