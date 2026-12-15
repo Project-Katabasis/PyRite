@@ -34,8 +34,8 @@ from pyrite_viz import save_png, grid, plot_losses
 RES      = 64
 LATENT   = 128
 BATCH    = 64
-STEPS    = 20000
-SNAP_EVERY   = 1000      # -> STEPS/SNAP_EVERY rows in the progression
+STEPS    = 60000         # ~5.4 h at 325 ms/step (~235 epochs)
+SNAP_EVERY   = 3000      # -> STEPS/SNAP_EVERY rows in the progression
 SHEET_EVERY  = 2500      # a full 8x8 sheet this often, so a late collapse
                          # cannot cost you every cover candidate
 FINAL_SHEETS  = 6        # independent 8x8 grids
@@ -43,7 +43,10 @@ FINAL_COLS    = 8
 FINAL_BANNERS = 3        # independent wide strips
 FINAL_SINGLES = 12       # independent hero crops — one draw would be a lottery
 FLIP     = True          # mirror every image: a flipped flower is still a flower
-D_LR, G_LR = 2e-4, 2e-4  # DCGAN paper values
+# D was winning the whole of the last run — its loss sat near zero while G's
+# climbed from ~2 to ~3.5. A discriminator that is never wrong gives the
+# generator almost no gradient to follow, so D is throttled to half G's rate.
+D_LR, G_LR = 1e-4, 2e-4
 BETA1    = 0.5           # low momentum: your opponent keeps moving
 SEED     = 7
 
@@ -256,7 +259,8 @@ def main():
         return list(np.convolve(v, np.ones(k) / k, mode="valid"))
     lo, hi = plot_losses(out / "2_loss.png",
                          [("D", smooth(d_hist), (0.95, 0.35, 0.35)),
-                          ("G", smooth(g_hist), (0.35, 0.80, 0.95))])
+                          ("G", smooth(g_hist), (0.35, 0.80, 0.95))],
+                         xmax=len(d_hist))
 
     sheets = sorted((out / "during_training").glob("step_*.png"))
     print(f"""

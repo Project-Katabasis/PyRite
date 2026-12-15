@@ -57,10 +57,49 @@ def _line(img, x0, y0, x1, y1, rgb):
             img[y, x] = rgb
 
 
-def plot_losses(path, series, width=900, height=380, pad=46):
-    """series: list of (label, values, rgb). Writes an RGB line chart."""
+
+# A 3x5 bitmap font — just enough to label axes. Beats pulling in a font
+# library to draw eleven glyphs.
+_FONT = {
+    "0": ("111", "101", "101", "101", "111"), "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"), "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"), "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"), "7": ("111", "001", "001", "001", "001"),
+    "8": ("111", "101", "111", "101", "111"), "9": ("111", "101", "111", "001", "111"),
+    ".": ("000", "000", "000", "000", "010"), "k": ("100", "101", "110", "101", "101"),
+    "D": ("110", "101", "101", "101", "110"), "G": ("111", "100", "101", "101", "111"),
+    "-": ("000", "000", "111", "000", "000"), " ": ("000", "000", "000", "000", "000"),
+}
+
+
+def _text(img, s, x, y, rgb, scale=2):
+    """Top-left anchored. Silently skips glyphs the font does not have."""
+    h, w = img.shape[:2]
+    for ch in s:
+        g = _FONT.get(ch)
+        if g:
+            for r, row in enumerate(g):
+                for c, on in enumerate(row):
+                    if on == "1":
+                        yy, xx = y + r * scale, x + c * scale
+                        if 0 <= yy < h - scale and 0 <= xx < w - scale:
+                            img[yy:yy + scale, xx:xx + scale] = rgb
+        x += 4 * scale
+
+
+def _fmt(v):
+    a = abs(v)
+    return f"{v:.0f}" if a >= 100 else f"{v:.1f}" if a >= 10 else f"{v:.2f}"
+
+
+def plot_losses(path, series, width=900, height=380, pad=46, xmax=None):
+    """series: list of (label, values, rgb). Writes a labelled RGB line chart.
+
+    xmax is the value the right edge represents (training steps); the x axis is
+    labelled 0..xmax so a curve can be read against the run, not against an
+    index into a smoothed array."""
     img = np.full((height, width, 3), 0.09, np.float32)
-    x0, x1 = pad, width - pad // 2
+    x0, x1 = pad + 18, width - pad // 2
     y0, y1 = pad // 2, height - pad
 
     allv = [v for _, vals, _ in series for v in vals]
@@ -69,9 +108,11 @@ def plot_losses(path, series, width=900, height=380, pad=46):
         hi = lo + 1.0
     span = hi - lo
 
-    for g in range(5):                                   # gridlines
+    label = (0.62, 0.62, 0.68)
+    for g in range(5):                                   # gridlines + y labels
         y = int(y0 + (y1 - y0) * g / 4)
         img[y, x0:x1] = (0.22, 0.22, 0.24)
+        _text(img, _fmt(hi - span * g / 4), 6, y - 5, label)
     img[y0:y1, x0] = (0.4, 0.4, 0.45)                    # axes
     img[y1, x0:x1] = (0.4, 0.4, 0.45)
 
@@ -84,9 +125,16 @@ def plot_losses(path, series, width=900, height=380, pad=46):
         for i in range(n - 1):
             _line(img, *pts[i], *pts[i + 1], rgb)
 
-    for k, (label, _, rgb) in enumerate(series):         # legend swatches
-        y = y0 + 8 + k * 14
-        img[y:y + 7, x1 - 60:x1 - 40] = rgb
+    if xmax:                                             # x axis: 0 .. xmax
+        for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
+            v = xmax * frac
+            txt = f"{v/1000:.0f}k" if xmax >= 10000 else _fmt(v)
+            _text(img, txt, int(x0 + (x1 - x0) * frac) - 4 * len(txt), y1 + 8, label)
+
+    for k, (name, _, rgb) in enumerate(series):          # legend
+        y = y0 + 8 + k * 16
+        img[y:y + 7, x1 - 70:x1 - 50] = rgb
+        _text(img, name, x1 - 44, y, label)
 
     save_png(path, img)
     return lo, hi
