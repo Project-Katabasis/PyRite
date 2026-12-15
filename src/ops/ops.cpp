@@ -102,6 +102,7 @@ namespace ops {
         else cuda_ops::softmax(out, in, rows, cols);
     }
 
+    //activation functions
     void relu(float* out, const float* in, int size, Device device) {
         if (device == Device::CPU) cpu_ops::relu(out, in, size);
         else cuda_ops::relu(out, in, size);
@@ -112,6 +113,27 @@ namespace ops {
         else cuda_ops::reluBackward(out, grad, in, size);
     }
 
+    void leakyRelu(float* out, const float* in, float slope, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::leakyRelu(out, in, slope, size);
+        else cuda_ops::leakyRelu(out, in, slope, size);
+    }
+
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::leakyReluBackward(out, grad, in, slope, size);
+        else cuda_ops::leakyReluBackward(out, grad, in, slope, size);
+    }
+
+    void sigmoid(float* out, const float* in, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::sigmoid(out, in, size);
+        else cuda_ops::sigmoid(out, in, size);
+    }
+
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size, Device device) {
+        if (device == Device::CPU) cpu_ops::sigmoidBackward(out, grad, s, size);
+        else cuda_ops::sigmoidBackward(out, grad, s, size);
+    }
+
+    //convolution
     void im2col(float* out, const float* input, int in_C, int in_H, int in_W,
                 int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols, Device device) {
         if (device == Device::CPU) cpu_ops::im2col(out, input, in_C, in_H, in_W, kH, kW, stride, pad, outH, outW, N, n_cols);

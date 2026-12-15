@@ -36,7 +36,11 @@ namespace ops {
     // ── Activations ───────────────────────────────────────────────────────────
     void relu(float* out, const float* in, int size, Device device);
     void reluBackward(float* out, const float* grad, const float* in, int size, Device device);
+    void leakyRelu(float* out, const float* in, float slope, int size, Device device);
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size, Device device);
 
+    void sigmoid(float* out, const float* in, int size, Device device);
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size, Device device);
     // ── Convolution ───────────────────────────────────────────────────────────
     void im2col(float* out, const float* input, int in_C, int in_H, int in_W, int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols, Device device);
 

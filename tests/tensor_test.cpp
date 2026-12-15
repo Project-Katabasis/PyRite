@@ -1,4 +1,5 @@
 #include <iostream>
+#include <cmath>
 #include <stdexcept>
 #include "pyrite/tensor.h"
 
@@ -124,6 +125,29 @@ int main() {
     bool same = true;
     for (int i = 0; i < 24; i++) if (back.at(i) != t3.at(i)) same = false;
     std::cout << (same ? "permute round-trip OK" : "*** permute round-trip FAILED") << std::endl;
+
+        // ── sigmoid ──────────────────────────────────────────────────────────
+    std::cout << "\n--- sigmoid ---" << std::endl;
+    Tensor sin_({-2.0f, -0.5f, 0.0f, 0.5f, 2.0f}, {5});
+    Tensor sout = Tensor::sigmoid(sin_);
+    sout.print();
+    std::cout << "sigmoid(0) = " << sout.at(2) << "  (expect 0.5)" << std::endl;
+    bool sym = fabsf((sout.at(0) + sout.at(4)) - 1.0f) < 1e-5f;
+    std::cout << (sym ? "symmetry OK: s(-x) = 1 - s(x)" : "*** symmetry FAILED") << std::endl;
+
+    std::cout << "\n--- sigmoidBackward (takes the OUTPUT) ---" << std::endl;
+    Tensor sgrad({1.0f, 1.0f, 1.0f, 1.0f, 1.0f}, {5});
+    Tensor sback = Tensor::sigmoidBackward(sout, sgrad);
+    sback.print();
+    std::cout << "peak at x=0: " << sback.at(2) << "  (expect 0.25)" << std::endl;
+
+        std::cout << "\n--- leakyRelu (slope 0.2) ---" << std::endl;
+    Tensor lin({-2.0f, -0.5f, 0.0f, 0.5f, 2.0f}, {5});
+    Tensor::leakyRelu(lin, 0.2f).print();
+    std::cout << "  expect [-0.4, -0.1, 0, 0.5, 2]" << std::endl;
+    Tensor lg({1.0f, 1.0f, 1.0f, 1.0f, 1.0f}, {5});
+    Tensor::leakyReluBackward(lin, lg, 0.2f).print();
+    std::cout << "  expect [0.2, 0.2, 0.2, 1, 1]  (negatives still leak)" << std::endl;
 
     return 0;
 }

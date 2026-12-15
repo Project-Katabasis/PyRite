@@ -34,10 +34,13 @@ namespace cpu_ops {
     // ── Activations ───────────────────────────────────────────────────────────
     void relu(float* out, const float* in, int size);
     void reluBackward(float* out, const float* grad, const float* in, int size);
+    void leakyRelu(float* out, const float* in, float slope, int size);
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size);
+    void sigmoid(float* out, const float* in, int size);
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size);
 
     // ── Convolution ───────────────────────────────────────────────────────────
     void im2col(float* out, const float* input, int in_C, int in_H, int in_W, int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols);
-
     void col2im(float* grad_input, const float* cols, int in_C, int in_H, int in_W, int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols);
 
     // ── Misc ──────────────────────────────────────────────────────────────────

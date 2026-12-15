@@ -42,8 +42,15 @@ Tensor Network::forward(Tensor input){
     return next_input;
 }
 
-void Network::backward(){
+Tensor Network::backward(){
     Tensor grad = loss->backward();
+    for(int i = (int)layers.size() -1 ; i >= 0; i--){
+        grad = layers[i]->backward(grad);
+    }
+    return grad;
+}
+
+void Network::backwardFrom(Tensor grad){
     for(int i = (int)layers.size() -1 ; i >= 0; i--){
         grad = layers[i]->backward(grad);
     }

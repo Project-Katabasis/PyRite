@@ -22,8 +22,8 @@ CORE_SRC = src/memory/storage.cpp src/memory/allocators/cpuAllocator.cpp \
            src/memory/deviceAllocators.cpp \
            src/ops/ops.cpp src/ops/cpuOps.cpp $(CUDA_SRC)
 
-COMMON_SRC = src/layers/dense.cpp src/layers/conv2d.cpp src/layers/maxpool2d.cpp \
-             src/layers/flatten.cpp src/activations/relu.cpp \
+COMMON_SRC = src/layers/dense.cpp src/layers/conv2d.cpp src/layers/convTranspose2d.cpp src/layers/batchNorm2d.cpp src/layers/maxpool2d.cpp \
+             src/layers/flatten.cpp src/activations/relu.cpp src/activations/sigmoid.cpp src/activations/leakyRelu.cpp \
              src/loss/softmaxCrossEntropy.cpp src/optimizers/adam.cpp \
              src/network.cpp src/dataLoader.cpp examples/mnist.cpp \
              $(CORE_SRC)
@@ -37,6 +37,12 @@ $(BUILD_DIR)/tests:
 # ops_test needs no Tensor/Storage — it drives ops:: on raw pointers.
 ops_test: tests/ops_test.cu $(CORE_SRC) | $(BUILD_DIR)/tests
 	$(NVCC) $(NVCCFLAGS) -o $(BUILD_DIR)/tests/ops_test tests/ops_test.cu $(CORE_SRC)
+
+batchnorm_test: $(SRC) tests/batchnorm_test.cpp src/layers/batchNorm2d.cpp $(CORE_SRC)
+	$(CXX) $(CXXFLAGS) -o builds/tests/batchnorm_test $(SRC) tests/batchnorm_test.cpp src/layers/batchNorm2d.cpp $(CORE_SRC)
+
+convtranspose_test: $(SRC) tests/convtranspose_test.cpp src/layers/convTranspose2d.cpp src/layers/conv2d.cpp $(CORE_SRC)
+	$(CXX) $(CXXFLAGS) -o builds/tests/convtranspose_test $(SRC) tests/convtranspose_test.cpp src/layers/convTranspose2d.cpp src/layers/conv2d.cpp $(CORE_SRC)
 
 tensor_test: $(SRC) tests/tensor_test.cpp $(CORE_SRC) | $(BUILD_DIR)/tests
 	$(CXX) $(CXXFLAGS) -o $(BUILD_DIR)/tests/tensor_test $(SRC) tests/tensor_test.cpp $(CORE_SRC)
@@ -75,6 +81,17 @@ e2e: ops_test mnist_train mnist_train_cuda
 	./$(BUILD_DIR)/tests/ops_test
 	@echo "\n=== CPU ===" && ./$(BUILD_DIR)/mnist_train
 	@echo "\n=== CUDA ===" && ./$(BUILD_DIR)/mnist_train_cuda
+
+# ── Python bindings ───────────────────────────────────────────────────────────
+# bindings.cpp only touches CUDA-free headers, but links the .cu objects, so the
+# whole thing goes through nvcc with -Xcompiler -fPIC.
+PYINC = $(shell python3 -m pybind11 --includes)
+PYSUF = $(shell python3-config --extension-suffix)
+
+pyrite: python/bindings.cpp $(SRC) $(COMMON_SRC)
+	$(NVCC) $(NVCCFLAGS) $(PYINC) -Xcompiler -fPIC -shared \
+	  -o builds/pyrite$(PYSUF) python/bindings.cpp $(SRC) $(COMMON_SRC) \
+	  src/loss/mse.cpp src/optimizers/sgd.cpp   # sigmoid.cpp is already in COMMON_SRC
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
 clean:
