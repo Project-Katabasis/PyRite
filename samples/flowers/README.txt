@@ -35,6 +35,6 @@ during_training/     A full 8x8 sheet every 2500 steps. GANs can
 SETTINGS USED
 -------------
 resolution   64x64 RGB          latent dim   128
-batch        64                  steps        20000
-D lr         0.0002             G lr         0.0002
+batch        64                  steps        60000
+D lr         0.0001             G lr         0.0002
 adam beta1   0.5                mirrored     True
