@@ -8,3 +8,4 @@ examples/mnist
 
 data/*
 old_stuff.txt
+*.pgm

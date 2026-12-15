@@ -230,6 +230,22 @@ namespace cpu_ops{
         for (int i = 0; i < size; i++) out[i] = in[i] > 0.0f ? grad[i] : 0.0f;
     }
 
+    void leakyRelu(float* out, const float* in, float slope, int size){
+        for (int i = 0; i < size; i++) out[i] = in[i] > 0.0f ? in[i] : slope * in[i];
+    }
+
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size){
+        for (int i = 0; i < size; i++) out[i] = grad[i] * ( in[i] > 0.0f ? 1.0f : slope);
+    }
+
+    void sigmoid(float* out, const float* in, int size){
+        for (int i = 0; i < size; i++) out[i] = 1.0f / (1.0f + expf(-in[i]));
+    }
+
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size){
+        for (int i = 0; i < size; i++) out[i] = grad[i] * s[i] * (1.0f - s[i]);
+    }
+
     int argmax(const float* in, int size){
         float max_val = std::numeric_limits<float>::lowest();  // need these
         int max_idx = 0;

@@ -82,6 +82,19 @@ Tensor Tensor::to(Device device) const {
     return result;
 }
 
+Tensor Tensor::randn(std::vector<int> shape, float mean, float stddev) {
+    int total = 1;
+    for (int d : shape) total *= d;
+
+    std::mt19937 rng(std::random_device{}());
+    std::normal_distribution<float> dist(mean, stddev);
+
+    std::vector<float> data(total);
+    for (auto& val : data) val = dist(rng);
+
+    return Tensor(data, shape);
+}
+
 Tensor Tensor::random(std::vector<int> shape, float min, float max) {
     int total = 1;
     for (int d : shape) total *= d;
@@ -295,6 +308,30 @@ Tensor Tensor::relu(Tensor tensor){
 Tensor Tensor::reluBackward(Tensor tensor, Tensor grad){
     Tensor result = Tensor::empty(tensor.shape(), tensor.storage_->device());
     ops::reluBackward(result.data_ptr<float>(), grad.data_ptr<float>(), tensor.data_ptr<float>(), tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::leakyRelu(Tensor tensor, float slope){
+    Tensor result = Tensor::empty(tensor.shape(), tensor.storage_->device());
+    ops::leakyRelu(result.data_ptr<float>(), tensor.data_ptr<float>(), slope, tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::leakyReluBackward(Tensor tensor, Tensor grad, float slope){
+    Tensor result = Tensor::empty(tensor.shape(), tensor.storage_->device());
+    ops::leakyReluBackward(result.data_ptr<float>(), grad.data_ptr<float>(), tensor.data_ptr<float>(), slope, tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::sigmoid(Tensor tensor){
+    Tensor result = Tensor::empty(tensor.shape(), tensor.storage_->device());
+    ops::sigmoid(result.data_ptr<float>(), tensor.data_ptr<float>(), tensor.size(), tensor.storage_->device());
+    return result; 
+}
+
+Tensor Tensor::sigmoidBackward(Tensor tensor, Tensor grad){
+    Tensor result = Tensor::empty(tensor.shape(), tensor.storage_->device());
+    ops::sigmoidBackward(result.data_ptr<float>(), grad.data_ptr<float>(), tensor.data_ptr<float>(), tensor.size(), tensor.storage_->device());
     return result; 
 }
 

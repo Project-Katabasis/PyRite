@@ -1,5 +1,4 @@
 #pragma once
-#include <cstddef>
 #include <vector>
 
 namespace cuda_ops {
@@ -27,11 +26,15 @@ namespace cuda_ops {
     // ── Shape ops ─────────────────────────────────────────────────────────────
     void transpose(float* out, const float* in, int rows, int cols);
     void broadcast(float* out, const float* in, int rows, int out_cols);
-     void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size);
+    void contiguous(float* out, const float* in, const std::vector<int>& shape, const std::vector<int>& strides, int size);
 
     // ── Activations ───────────────────────────────────────────────────────────
     void relu(float* out, const float* in, int size);
     void reluBackward(float* out, const float* grad, const float* in, int size);
+    void leakyRelu(float* out, const float* in, float slope, int size);
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size);
+    void sigmoid(float* out, const float* in, int size);
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size);
 
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols);

@@ -27,7 +27,14 @@ class Network{
 
         Tensor forward(Tensor input);
 
-        void backward();
+        // Returns the gradient at the network's INPUT, so it can be fed into
+        // an upstream network (e.g. a GAN generator behind a discriminator).
+        Tensor backward();
+
+        // Same reverse pass, but seeded with an externally supplied gradient
+        // instead of loss->backward(). Used when this network's output was
+        // consumed by another network rather than by a loss.
+        void backwardFrom(Tensor grad);
 
         void step();
 
