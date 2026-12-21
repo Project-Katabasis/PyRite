@@ -77,6 +77,26 @@ namespace cuda_ops {
         cudaDeviceSynchronize();
     }
 
+    void leakyRelu(float* out, const float* in, float slope, int size) {
+        elementwiseLeakyRelu<<<blocks(size), 256>>>(out, (float*)in, slope, size);
+        cudaDeviceSynchronize();
+    }
+
+    void leakyReluBackward(float* out, const float* grad, const float* in, float slope, int size) {
+        leakyReluBackwardKernel<<<blocks(size), 256>>>(out, (float*)grad, (float*)in, slope, size);
+        cudaDeviceSynchronize();
+    }
+
+    void sigmoid(float* out, const float* in, int size) {
+        elementwiseSigmoid<<<blocks(size), 256>>>(out, (float*)in, size);
+        cudaDeviceSynchronize();
+    }
+
+    void sigmoidBackward(float* out, const float* grad, const float* s, int size) {
+        sigmoidBackwardKernel<<<blocks(size), 256>>>(out, (float*)grad, (float*)s, size);
+        cudaDeviceSynchronize();
+    }
+
     // ── Reductions ────────────────────────────────────────────────────────────
     void colSum(float* out, const float* in, int rows, int cols) {
         naiveColSum<<<blocks(rows), 256>>>(out, in, rows, cols);

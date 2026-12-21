@@ -1,0 +1,17 @@
+# Normalise line endings in the repo; check out native.
+* text=auto
+
+*.cpp  text diff=cpp
+*.h    text diff=cpp
+*.cu   text diff=cpp
+*.cuh  text diff=cpp
+*.py   text diff=python
+*.md   text
+makefile text
+
+*.png binary
+*.pgm binary
+
+# Standalone CUDA exercises — kept for reference, not part of the library.
+# Excluded from GitHub's language statistics so they don't misrepresent the code.
+cuda_Learning/* linguist-vendored

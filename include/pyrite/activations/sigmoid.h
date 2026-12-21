@@ -9,5 +9,5 @@ class Sigmoid : public ActivationFunction {
         Tensor backward(Tensor grad) override;
 
     private:
-        Tensor input_cache;
+        Tensor output_cache;   // sigmoid's derivative is s*(1-s) — cache the OUTPUT
 };

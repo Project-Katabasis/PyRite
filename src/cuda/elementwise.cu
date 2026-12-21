@@ -59,6 +59,7 @@ __global__ void elementwiseMulKernel(float *c, float *a, float *b, int size){
     }
 }
 
+
 __global__ void elementwiseRelu(float *c, float *a, int size){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if( i < size){
@@ -70,6 +71,35 @@ __global__ void reluBackwardKernel(float *c, float *grad, float *a, int size){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if ( i < size){
         c[i] = a[i] > 0 ? grad[i] : 0.0f;
+    }
+}
+
+__global__ void elementwiseLeakyRelu(float *c, float *a, float slope, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if ( i < size){
+        c[i] = a[i] > 0.0f ? a[i] : slope * a[i];
+    }
+}
+
+__global__ void leakyReluBackwardKernel(float *c, float *grad, float *a, float slope, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if ( i < size){
+        c[i] = grad[i] * (a[i] > 0.0f ? 1.0f : slope); 
+    }
+}
+
+
+__global__ void elementwiseSigmoid(float *c, float *a, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if( i < size){
+        c[i] = 1.0f / (1.0f + expf(-a[i]));
+    }
+}
+
+__global__ void sigmoidBackwardKernel(float *c, float *grad, float *a, int size){
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if ( i < size){
+        c[i] = grad[i] * a[i] * (1.0 - a[i]);
     }
 }
 

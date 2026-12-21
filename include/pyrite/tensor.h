@@ -44,6 +44,7 @@ public:
     Tensor();
 
     static Tensor random(std::vector<int> shape, float min = 0.0f, float max = 1.0f);
+    static Tensor randn(std::vector<int> shape, float mean = 0.0f, float stddev = 1.0f);
     static Tensor zeros(std::vector<int> shape, Device device = default_device_, DType dtype = DType::Float32);
     static Tensor empty(std::vector<int> shape, Device device = default_device_, DType dtype = DType::Float32);
 
@@ -72,6 +73,10 @@ public:
     static Tensor logElm(Tensor tensor);
     static Tensor relu(Tensor tensor);
     static Tensor reluBackward(Tensor tensor, Tensor grad);
+    static Tensor leakyRelu(Tensor tensor, float slope);
+    static Tensor leakyReluBackward(Tensor tensor, Tensor grad, float slope);
+    static Tensor sigmoid(Tensor tensor);
+    static Tensor sigmoidBackward(Tensor tensor, Tensor grad);
 
     //convolutional functions
     static Tensor im2col(Tensor input, int in_C, int in_H, int in_W,

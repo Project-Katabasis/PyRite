@@ -363,6 +363,93 @@ int main() {
         down(gpu, dPb, nb); cmp("contig bcast gpu", wantB, gpu);
         cudaFree(dSb); cudaFree(dPb); }
 
+
+    printf("sigmoid:\n");
+    up(dA, A); up(dG, G);
+    {   // Independent references, not just CPU-vs-CUDA. A formula that is wrong
+        // the same way on both backends would pass a differential test alone.
+        std::vector<float> wantF(N);
+        for (int i = 0; i < N; i++) wantF[i] = 1.0f / (1.0f + expf(-A[i]));
+
+        cpu.assign(N, 0); cpu_ops::sigmoid(cpu.data(), A.data(), N);
+        cmp("sigmoid ref", wantF, cpu);
+
+        cudaMemset(dO, 0, N * 4); cuda_ops::sigmoid(dO, dA, N);
+        down(gpu, dO, N); cmp("sigmoid gpu", wantF, gpu);
+
+        // every output must land strictly inside (0,1)
+        bool ranged = true;
+        for (int i = 0; i < N; i++) if (!(gpu[i] > 0.0f && gpu[i] < 1.0f)) ranged = false;
+        if (!ranged) fails++;
+        printf("  %-14s %-6s outputs within (0,1)\n", "sigmoid range", ranged ? "OK" : "FAIL");
+
+        // backward takes the sigmoid OUTPUT s, not the input: d/dx = s*(1-s).
+        // Passing the input instead would still run, so check against a
+        // hand-computed reference rather than the other backend.
+        std::vector<float> wantB(N);
+        for (int i = 0; i < N; i++) wantB[i] = G[i] * wantF[i] * (1.0f - wantF[i]);
+
+        std::vector<float> gotB(N, 0.0f);
+        cpu_ops::sigmoidBackward(gotB.data(), G.data(), wantF.data(), N);
+        cmp("sigmoidBwd ref", wantB, gotB);
+
+        float* dS; cudaMalloc(&dS, N * 4); up(dS, wantF);
+        cudaMemset(dO, 0, N * 4);
+        cuda_ops::sigmoidBackward(dO, dG, dS, N);
+        down(gpu, dO, N); cmp("sigmoidBwd gpu", wantB, gpu);
+
+        // sanity: feeding the INPUT where the output belongs must NOT agree —
+        // catches a backward that silently expects the wrong tensor.
+        std::vector<float> wrong(N, 0.0f);
+        cpu_ops::sigmoidBackward(wrong.data(), G.data(), A.data(), N);
+        bool differs = false;
+        for (int i = 0; i < N; i++) if (fabsf(wrong[i] - wantB[i]) > 1e-4f) differs = true;
+        if (!differs) fails++;
+        printf("  %-14s %-6s backward reads the output, not the input\n",
+               "sigmoid arg", differs ? "OK" : "FAIL");
+        cudaFree(dS); }
+
+
+    printf("leakyRelu:\n");
+    up(dA, A); up(dG, G);
+    {   const float SL = 0.2f;
+
+        std::vector<float> wantF(N);
+        for (int i = 0; i < N; i++) wantF[i] = A[i] > 0.0f ? A[i] : SL * A[i];
+
+        cpu.assign(N, 0); cpu_ops::leakyRelu(cpu.data(), A.data(), SL, N);
+        cmp("leakyRelu ref", wantF, cpu);
+        cudaMemset(dO, 0, N * 4); cuda_ops::leakyRelu(dO, dA, SL, N);
+        down(gpu, dO, N); cmp("leakyRelu gpu", wantF, gpu);
+
+        // slope 0 must reduce to plain relu — a free cross-check against an op
+        // that is already trusted
+        std::vector<float> asRelu(N, 0.0f), zeroSlope(N, 0.0f);
+        cpu_ops::relu(asRelu.data(), A.data(), N);
+        cpu_ops::leakyRelu(zeroSlope.data(), A.data(), 0.0f, N);
+        cmp("slope 0 == relu", asRelu, zeroSlope);
+
+        std::vector<float> wantB(N);
+        for (int i = 0; i < N; i++) wantB[i] = G[i] * (A[i] > 0.0f ? 1.0f : SL);
+
+        std::vector<float> gotB(N, 0.0f);
+        cpu_ops::leakyReluBackward(gotB.data(), G.data(), A.data(), SL, N);
+        cmp("leakyReluBwd ref", wantB, gotB);
+
+        cudaMemset(dO, 0, N * 4);
+        cuda_ops::leakyReluBackward(dO, dG, dA, SL, N);
+        down(gpu, dO, N); cmp("leakyReluBwd gpu", wantB, gpu);
+
+        // The whole point of the layer: negative inputs still pass gradient.
+        // A copy-paste of reluBackward would zero these and look fine otherwise.
+        int neg = 0, leaked = 0;
+        for (int i = 0; i < N; i++)
+            if (A[i] < 0.0f && G[i] != 0.0f) { neg++; if (gpu[i] != 0.0f) leaked++; }
+        bool leaks = neg > 0 && leaked == neg;
+        if (!leaks) fails++;
+        printf("  %-14s %-6s %d/%d negative inputs still pass gradient\n",
+               "leak check", leaks ? "OK" : "FAIL", leaked, neg); }
+
     printf("\n%d op(s) disagree between CPU and CUDA\n", fails);
     return fails == 0 ? 0 : 1;
 }

@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  compile:
+    # GitHub-hosted runners have no GPU, so this compiles every target and runs
+    # the tests that do not need a device. The CPU-vs-CUDA differential test
+    # (builds/tests/ops_test) needs real hardware — run it locally, or on a
+    # self-hosted runner, before merging anything that touches a kernel.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.19
+        with:
+          method: network
+          sub-packages: '["nvcc", "cudart"]'
+
+      - name: Compile every target
+        run: |
+          make ops_test
+          make tensor_test convtranspose_test batchnorm_test
+          make dense_test relu_test softmaxCE_test dataloader_test
+          make mnist_train mnist_train_cuda mnist_cnn mnist_cnn_cuda
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install numpy and pybind11
+        run: pip install numpy pybind11
+
+      - name: Build the Python module
+        run: make pyrite
+
+      - name: Run device-independent tests
+        run: python3 tests/pngread_test.py
