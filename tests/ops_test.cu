@@ -299,6 +299,70 @@ int main() {
         */ }
 
 
+    printf("conv buffers (result must not depend on prior contents):\n");
+    {   // pad = 1, so there ARE padding positions in the im2col matrix and
+        // col2im does not touch every output element. Both ops therefore have
+        // to establish their own output: im2col by writing 0.0f into padding,
+        // col2im by clearing before it accumulates. Relying on the caller to
+        // hand over a zeroed buffer is what broke when Tensor::im2col and
+        // Tensor::col2im moved from zeros() to empty(). Non-square throughout.
+        const int cC = 2, cH = 4, cW = 3, kh = 3, kw = 2, st = 1, pd = 1, cN = 2;
+        const int oH = (cH + 2*pd - kh) / st + 1;        // 4
+        const int oW = (cW + 2*pd - kw) / st + 1;        // 4
+        const int colLen = cC * kh * kw;                 // 12
+        const int nCols  = oH * oW * cN;                 // 32
+        const int imgN   = cC * cH * cW * cN;            // 48
+        const int colN   = colLen * nCols;               // 384
+
+        std::vector<float> img(imgN), cols(colN);
+        for (int i = 0; i < imgN; i++) img[i]  = 1.0f + (i % 9) * 0.5f;
+        for (int i = 0; i < colN; i++) cols[i] = 0.25f * ((i % 11) - 5);
+
+        // What a recycled allocator block looks like. A fresh cudaMalloc
+        // usually arrives zeroed, which is why this bug hides today; a caching
+        // allocator hands back the previous tensor's data instead.
+        const float DIRT = -7777.0f;
+        const int   bigN = colN > imgN ? colN : imgN;
+
+        float *dImg, *dCols, *dOut;
+        cudaMalloc(&dImg, imgN * 4); cudaMalloc(&dCols, colN * 4);
+        cudaMalloc(&dOut, bigN * 4);
+        up(dImg, img); up(dCols, cols);
+
+        auto dirty = [&](float* d, int n) {
+            std::vector<float> junk(n, DIRT);
+            cudaMemcpy(d, junk.data(), n * 4, cudaMemcpyHostToDevice); };
+
+        // --- im2col: clean run is the reference, dirty run must match it ---
+        std::vector<float> iref(colN, 0.0f), idirt(colN, DIRT);
+        cpu_ops::im2col(iref.data(),  img.data(), cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        cpu_ops::im2col(idirt.data(), img.data(), cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        cmp("im2col cpu", iref, idirt);
+
+        cudaMemset(dOut, 0, colN * 4);
+        cuda_ops::im2col(dOut, dImg, cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        down(gpu, dOut, colN); cmp("im2col ref", iref, gpu);
+
+        dirty(dOut, colN);
+        cuda_ops::im2col(dOut, dImg, cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        down(gpu, dOut, colN); cmp("im2col gpu", iref, gpu);
+
+        // --- col2im: accumulates, so a dirty buffer corrupts every element ---
+        std::vector<float> cref(imgN, 0.0f), cdirt(imgN, DIRT);
+        cpu_ops::col2im(cref.data(),  cols.data(), cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        cpu_ops::col2im(cdirt.data(), cols.data(), cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        cmp("col2im cpu", cref, cdirt);
+
+        cudaMemset(dOut, 0, imgN * 4);
+        cuda_ops::col2im(dOut, dCols, cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        down(gpu, dOut, imgN); cmp("col2im ref", cref, gpu);
+
+        dirty(dOut, imgN);
+        cuda_ops::col2im(dOut, dCols, cC, cH, cW, kh, kw, st, pd, oH, oW, cN, nCols);
+        down(gpu, dOut, imgN); cmp("col2im gpu", cref, gpu);
+
+        cudaFree(dImg); cudaFree(dCols); cudaFree(dOut); }
+
     printf("contiguous (general strided gather):\n");
     {   // (a) 2-D transposed view: must reproduce exactly what ops::transpose
         //     produced, since this kernel replaces that special case.

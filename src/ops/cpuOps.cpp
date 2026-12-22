@@ -170,6 +170,9 @@ namespace cpu_ops{
                                 if(ih >= 0 && ih < in_H && iw >= 0 && iw < in_W){
                                     out[result_row * n_cols + result_col] = input[(out_c * in_H * in_W + ih * in_W + iw) * N + n];
                                 }
+                                else {
+                                    out[result_row * n_cols + result_col] = 0.0f;
+                                }
                             }
                         }
                     }
@@ -179,6 +182,7 @@ namespace cpu_ops{
     }
 
     void col2im(float* grad_input, const float* cols, int in_C, int in_H, int in_W, int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols){
+        std::memset(grad_input, 0, (size_t)in_C * in_H * in_W * N * sizeof(float));
         for(int n = 0; n < N; n++){
             for(int out_row = 0; out_row < outH; out_row++){
 

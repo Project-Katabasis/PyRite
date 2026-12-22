@@ -5,7 +5,7 @@
 set -u
 cd "$(dirname "$0")"
 
-SUITES="ops tensor convtranspose batchnorm dense relu softmaxCE dataloader"
+SUITES="ops kernel tensor convtranspose batchnorm dense relu softmaxCE dataloader"
 [ $# -gt 0 ] && SUITES="$1"
 
 fails=0
