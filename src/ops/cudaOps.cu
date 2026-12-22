@@ -133,6 +133,7 @@ namespace cuda_ops {
                 int kH, int kW, int stride, int pad, int outH, int outW, int N, int n_cols) {
         int col_len  = in_C * kH * kW;
         int out_size = col_len * n_cols;
+        cudaMemset(grad_input, 0, (size_t)in_C * in_H * in_W * N * sizeof(float));
         col2imKernel<<<blocks(out_size), 256>>>(grad_input, cols, in_C, in_H, in_W, kH, kW, stride, pad, outH, outW, N, col_len, n_cols, out_size);
         cudaDeviceSynchronize();
     }

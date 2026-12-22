@@ -381,7 +381,7 @@ Tensor Tensor::im2col(Tensor input, int in_C, int in_H, int in_W, int kH, int kW
     int col_len = in_C * kH * kW;
     int n_cols = outH * outW * N;
     
-    Tensor result = Tensor::zeros({col_len, n_cols});
+    Tensor result = Tensor::empty({col_len, n_cols}, input.storage_->device());
     
     ops::im2col(result.data_ptr<float>(), input.data_ptr<float>(), in_C, in_H, in_W, kH, kW, stride, pad, outH, outW, N, n_cols, input.storage_->device());
 
@@ -396,7 +396,7 @@ Tensor Tensor::col2im(Tensor cols, int in_C, int in_H, int in_W, int kH, int kW,
     //int col_len = in_C * kH * kW;
     int n_cols = outH * outW * N;
 
-    Tensor result = Tensor::zeros({in_C*in_H*in_W, N});
+    Tensor result = Tensor::empty({in_C*in_H*in_W, N}, cols.storage_->device());
     
     ops::col2im(result.data_ptr<float>(), cols.data_ptr<float>(), in_C, in_H, in_W, kH, kW, stride, pad, outH, outW, N, n_cols, cols.storage_->device());
     
@@ -457,7 +457,12 @@ Tensor Tensor::contiguous() const {
 
 
 Tensor Tensor::reorder(const Tensor& input, const std::vector<int>& dst_to_src, std::vector<int> shape) {
-    Tensor result = Tensor::zeros(shape);
+    size_t total = 1;
+    for (int d : shape) total *= (size_t)d;
+    if (dst_to_src.size() != total)
+        throw std::invalid_argument("Tensor::reorder: dst_to_src must have one entry per element of shape");
+
+    Tensor result = Tensor::empty(shape, input.storage_->device());
     ops::reorder(result.data_ptr<float>(), input.data_ptr<float>(), dst_to_src.data(), dst_to_src.size(), input.storage_->device());
     return result;
 }
